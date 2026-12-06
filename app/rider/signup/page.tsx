@@ -154,7 +154,7 @@ export default function RiderSignupPage() {
             </div>
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             {message && <p role="status" className="rounded-xl border border-[#16A34A]/25 bg-[#16A34A]/[0.06] p-3 text-sm leading-6 text-[#166534]">{message}</p>}
-            <button disabled={busy || !passwordsMatch} className="w-full rounded-xl bg-[#F97316] px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Creating account…" : "Create Rider Account & Send Code"}</button>
+            <button disabled={busy || !passwordsMatch} className="w-full rounded-xl bg-[#F97316] px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Creating account…" : "Create Rider Account & Send Confirmation Link"}</button>
           </form> : <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#F97316]">Email verification</p>
