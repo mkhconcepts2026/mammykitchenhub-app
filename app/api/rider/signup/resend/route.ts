@@ -39,13 +39,17 @@ export async function POST(request: Request) {
 
     const { data: row, error: readError } = await adminClient
       .from("rider_signup_email_otps")
-      .select("user_id,token_hash,expires_at,attempts,send_count,last_sent_at,created_at")
+      .select("user_id,token_hash,expires_at,attempts,send_count,last_sent_at,created_at,consumed_at")
       .eq("email", email)
       .maybeSingle();
 
     if (readError) throw readError;
     if (!row) {
       return NextResponse.json({ error: "No pending Rider email verification was found. Return to the registration form and try again." }, { status: 404 });
+    }
+
+    if (row.consumed_at) {
+      return NextResponse.json({ error: "This email verification has already been completed. Please sign in." }, { status: 409 });
     }
 
     const now = new Date();
@@ -92,6 +96,7 @@ export async function POST(request: Request) {
       })
       .eq("email", email)
       .eq("last_sent_at", row.last_sent_at)
+      .is("consumed_at", null)
       .select("email")
       .maybeSingle();
 
