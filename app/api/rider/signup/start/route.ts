@@ -1,6 +1,7 @@
 import { createHmac, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { enforceRiderSignupOtpRateLimit } from "@/lib/security/rider-signup-otp-rate-limit";
 import { sendRiderSignupOtpEmail } from "@/lib/email/hostinger-smtp";
 
 export const runtime = "nodejs";
@@ -39,6 +40,9 @@ export async function POST(request: Request) {
   }
 
   try {
+    const allowed = await enforceRiderSignupOtpRateLimit(request, "signup-start", 8, 3600);
+    if (!allowed) return NextResponse.json({ error: "Too many signup code requests from this connection. Please try again later." }, { status: 429 });
+
     const { data: pending, error: pendingError } = await adminClient
       .from("rider_signup_email_otps")
       .select("user_id")
