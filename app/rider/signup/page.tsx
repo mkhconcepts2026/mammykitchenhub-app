@@ -13,6 +13,9 @@ export default function RiderSignupPage() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const passwordsMatch = password.length >= 8 && password === confirmPassword;
+  const hasPasswordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const [busy, setBusy] = useState(false);
   const [awaitingOtp, setAwaitingOtp] = useState(false);
   const [emailOtp, setEmailOtp] = useState("");
@@ -122,15 +125,25 @@ export default function RiderSignupPage() {
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-sm font-bold text-[#0F172A]">Password
-                <input required type="password" minLength={8} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-[#0F172A] outline-none transition focus:border-[#F97316] focus:bg-white focus:ring-4 focus:ring-[#F97316]/10" />
+                <input required type={showPasswords ? "text" : "password"} minLength={8} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} aria-describedby="rider-password-guidance" className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-[#0F172A] outline-none transition focus:border-[#F97316] focus:bg-white focus:ring-4 focus:ring-[#F97316]/10" />
+                <span id="rider-password-guidance" className="mt-1.5 block text-xs font-normal text-slate-500">Use at least 8 characters.</span>
               </label>
               <label className="block text-sm font-bold text-[#0F172A]">Confirm password
-                <input required type="password" minLength={8} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-[#0F172A] outline-none transition focus:border-[#F97316] focus:bg-white focus:ring-4 focus:ring-[#F97316]/10" />
+                <input required type={showPasswords ? "text" : "password"} minLength={8} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} aria-invalid={hasPasswordMismatch} aria-describedby="rider-password-match" className={`mt-2 w-full rounded-xl border bg-slate-50 px-4 py-3.5 text-sm text-[#0F172A] outline-none transition focus:bg-white focus:ring-4 focus:ring-[#F97316]/10 ${hasPasswordMismatch ? "border-red-400 focus:border-red-400" : passwordsMatch ? "border-green-500 focus:border-green-500" : "border-slate-200 focus:border-[#F97316]"}`} />
               </label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+                <input type="checkbox" checked={showPasswords} onChange={e => setShowPasswords(e.target.checked)} className="h-4 w-4 accent-[#F97316]" />
+                Show passwords
+              </label>
+              <p id="rider-password-match" role="status" aria-live="polite" className={`text-xs font-bold ${passwordsMatch ? "text-green-700" : hasPasswordMismatch ? "text-red-600" : "text-slate-500"}`}>
+                {confirmPassword.length === 0 ? "Enter the same password in both fields." : passwordsMatch ? "✓ Passwords match." : "Passwords do not match."}
+              </p>
             </div>
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             {message && <p role="status" className="rounded-xl border border-[#16A34A]/25 bg-[#16A34A]/[0.06] p-3 text-sm leading-6 text-[#166534]">{message}</p>}
-            <button disabled={busy} className="w-full rounded-xl bg-[#F97316] px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Creating account…" : "Create Rider Account & Send Code"}</button>
+            <button disabled={busy || !passwordsMatch} className="w-full rounded-xl bg-[#F97316] px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Creating account…" : "Create Rider Account & Send Code"}</button>
           </form> : <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div><p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#F97316]">Email verification</p><h3 className="mt-2 text-xl font-extrabold text-[#0F172A]">Enter your 6-digit code</h3><p className="mt-2 text-sm leading-6 text-slate-500">Enter the confirmation code sent to <strong className="text-[#0F172A]">{email.trim().toLowerCase()}</strong>.</p></div>
             <label className="block text-sm font-bold text-[#0F172A]">Confirmation code
