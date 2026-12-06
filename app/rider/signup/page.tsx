@@ -62,8 +62,19 @@ export default function RiderSignupPage() {
         },
       });
       if (signupError) throw signupError;
-      if (!data.user?.id || (Array.isArray(data.user.identities) && data.user.identities.length === 0)) {
-        throw new Error("We could not create a new account with this email. Please sign in to your existing account or contact MKH Support.");
+      if (!data.user?.id) {
+        throw new Error("We could not confirm the MKH account response. Please try again.");
+      }
+      const accountAlreadyExists = Array.isArray(data.user.identities) && data.user.identities.length === 0;
+      if (accountAlreadyExists && !data.user.email_confirmed_at) {
+        // Supabase returns an existing, unconfirmed identity with an empty identities array.
+        // The signup request can still send a confirmation email; allow the applicant to enter that OTP.
+        setAwaitingOtp(true);
+        setMessage(`An account with this email already exists but has not been confirmed. Enter the latest six-digit confirmation code sent to ${normalizedEmail}. You can request another code below if needed.`);
+        return;
+      }
+      if (accountAlreadyExists && data.user.email_confirmed_at) {
+        throw new Error("An account with this email is already verified. Please sign in to continue.");
       }
       if (data.session || data.user.email_confirmed_at) {
         await ensureApplicantProfile(supabase, data.user.id, normalizedEmail, fullName, phone);
