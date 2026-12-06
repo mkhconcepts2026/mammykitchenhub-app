@@ -39,3 +39,8 @@ body {
   box-sizing: border-box;
 
 }
+
+/* MKH Brand Unification: Poppins is scoped to Rider applicant and Admin onboarding screens. */
+.mkh-brand-font {
+  font-family: var(--font-mkh-poppins), sans-serif;
+}
