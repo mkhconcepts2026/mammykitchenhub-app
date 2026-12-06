@@ -45,13 +45,17 @@ export async function POST(request: Request) {
 
     const { data: row, error: readError } = await adminClient
       .from("rider_signup_email_otps")
-      .select("user_id,token_hash,expires_at,attempts")
+      .select("user_id,token_hash,expires_at,attempts,consumed_at")
       .eq("email", email)
       .maybeSingle();
 
     if (readError) throw readError;
     if (!row) {
       return NextResponse.json({ error: "No pending verification was found. Start registration again." }, { status: 404 });
+    }
+
+    if (row.consumed_at) {
+      return NextResponse.json({ error: "This code has already been used. Sign in or request a fresh registration code." }, { status: 409 });
     }
 
     if (new Date(row.expires_at).getTime() <= Date.now()) {
@@ -68,7 +72,8 @@ export async function POST(request: Request) {
         .from("rider_signup_email_otps")
         .update({ attempts: row.attempts + 1 })
         .eq("email", email)
-        .eq("attempts", row.attempts);
+        .eq("attempts", row.attempts)
+        .is("consumed_at", null);
       return NextResponse.json({ error: "That code is not correct. Check the email and try again." }, { status: 400 });
     }
 
@@ -90,51 +95,81 @@ export async function POST(request: Request) {
       if (existingProfile.vendor_id || (role && !["customer", "rider_applicant"].includes(role))) {
         return NextResponse.json({ error: "This MKH account is not eligible for Rider Onboarding. Please contact Support." }, { status: 403 });
       }
-    } else {
-      const { error: profileInsertError } = await adminClient.from("profiles").insert({
-        id: row.user_id,
-        full_name: fullName,
-        email,
-        phone,
-        role: "rider_applicant",
-        status: "active",
-        must_change_password: false
-      });
-
-      if (profileInsertError) {
-        const { data: racedProfile, error: retryError } = await adminClient
-          .from("profiles")
-          .select("id,role,vendor_id")
-          .eq("id", row.user_id)
-          .maybeSingle();
-        const racedRole = String(racedProfile?.role ?? "").trim().toLowerCase();
-        if (retryError || !racedProfile || racedProfile.vendor_id || (racedRole && !["customer", "rider_applicant"].includes(racedRole))) {
-          throw profileInsertError;
-        }
-      }
     }
 
-    const { error: confirmError } = await adminClient.auth.admin.updateUserById(row.user_id, {
-      email_confirm: true,
-      password,
-      user_metadata: {
-        ...(userResult.user.user_metadata ?? {}),
-        full_name: fullName,
-        phone,
-        intended_role: "rider_applicant"
-      }
-    });
-
-    if (confirmError) throw confirmError;
-
-    const { error: deleteError } = await adminClient
+    // Atomically claim the OTP before changing account state. Only one concurrent request can win.
+    const claimedAt = new Date().toISOString();
+    const { data: claimedOtp, error: claimError } = await adminClient
       .from("rider_signup_email_otps")
-      .delete()
+      .update({ consumed_at: claimedAt })
       .eq("email", email)
-      .eq("user_id", row.user_id);
+      .eq("user_id", row.user_id)
+      .eq("token_hash", row.token_hash)
+      .is("consumed_at", null)
+      .gt("expires_at", claimedAt)
+      .lt("attempts", 5)
+      .select("user_id")
+      .maybeSingle();
 
-    if (deleteError) {
-      console.error("MKH rider signup OTP cleanup failed:", deleteError);
+    if (claimError) throw claimError;
+    if (!claimedOtp) {
+      return NextResponse.json({ error: "This code has expired or has already been used. Request a new code to continue." }, { status: 409 });
+    }
+
+    try {
+      if (existingProfile) {
+        const { error: profileUpdateError } = await adminClient
+          .from("profiles")
+          .update({
+            full_name: fullName,
+            email,
+            phone,
+            role: "rider_applicant",
+            status: "active",
+            must_change_password: false
+          })
+          .eq("id", row.user_id);
+        if (profileUpdateError) throw profileUpdateError;
+      } else {
+        const { error: profileInsertError } = await adminClient.from("profiles").insert({
+          id: row.user_id,
+          full_name: fullName,
+          email,
+          phone,
+          role: "rider_applicant",
+          status: "active",
+          must_change_password: false
+        });
+        if (profileInsertError) throw profileInsertError;
+      }
+
+      const { error: confirmError } = await adminClient.auth.admin.updateUserById(row.user_id, {
+        email_confirm: true,
+        password,
+        user_metadata: {
+          ...(userResult.user.user_metadata ?? {}),
+          full_name: fullName,
+          phone,
+          intended_role: "rider_applicant"
+        }
+      });
+      if (confirmError) throw confirmError;
+
+      const { error: deleteError } = await adminClient
+        .from("rider_signup_email_otps")
+        .delete()
+        .eq("email", email)
+        .eq("user_id", row.user_id)
+        .eq("consumed_at", claimedAt);
+      if (deleteError) console.error("MKH rider signup OTP cleanup failed:", deleteError);
+    } catch (error) {
+      await adminClient
+        .from("rider_signup_email_otps")
+        .update({ consumed_at: null })
+        .eq("email", email)
+        .eq("user_id", row.user_id)
+        .eq("consumed_at", claimedAt);
+      throw error;
     }
 
     return NextResponse.json({ success: true, message: "Your email is verified. Taking you to Rider Onboarding." });
