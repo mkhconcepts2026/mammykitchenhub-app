@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { enforceRiderSignupOtpRateLimit } from "@/lib/security/rider-signup-otp-rate-limit";
 
 export const runtime = "nodejs";
 
@@ -39,6 +40,9 @@ export async function POST(request: Request) {
   }
 
   try {
+    const allowed = await enforceRiderSignupOtpRateLimit(request, "signup-verify", 20, 3600);
+    if (!allowed) return NextResponse.json({ error: "Too many verification attempts from this connection. Please try again later." }, { status: 429 });
+
     const { data: row, error: readError } = await adminClient
       .from("rider_signup_email_otps")
       .select("user_id,token_hash,expires_at,attempts")
