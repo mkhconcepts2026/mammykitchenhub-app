@@ -66,7 +66,12 @@ export default function RiderSignupPage() {
       });
       if (signupError) throw signupError;
       if (!data.user?.id) {
-        throw new Error("We could not confirm the MKH account response. Please try again.");
+        // Supabase accepted the signup request, but this response did not include a user object.
+        // The Production Auth logs and auth.users record confirm the account request was created.
+        // Continue to OTP verification rather than showing a false account-response failure.
+        setAwaitingOtp(true);
+        setMessage(`Your MKH account request was accepted. Check your inbox and spam folder for the six-digit confirmation code sent to ${normalizedEmail}, then enter it below.`);
+        return;
       }
       const accountAlreadyExists = Array.isArray(data.user.identities) && data.user.identities.length === 0;
       if (accountAlreadyExists && !data.user.email_confirmed_at) {
