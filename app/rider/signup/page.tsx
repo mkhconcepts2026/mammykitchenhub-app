@@ -41,7 +41,7 @@ export default function RiderSignupPage() {
     }
     const { error: insertError } = await supabase.from("profiles").insert({
       id: userId, full_name: fullNameValue.trim(), email: emailValue.trim().toLowerCase(),
-      phone: phoneValue.trim(), role: "rider_applicant",
+      phone: phoneValue.trim(), role: "rider_applicant", must_change_password: false,
     });
     if (insertError) {
       const { data: racedProfile, error: retryError } = await supabase.from("profiles").select("id,role,vendor_id").eq("id", userId).maybeSingle();
