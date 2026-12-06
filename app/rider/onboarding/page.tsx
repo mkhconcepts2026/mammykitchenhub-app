@@ -69,6 +69,7 @@ export default function RiderOnboardingPage() {
   const [identity, setIdentity] = useState<IdentityResult | null>(null);
   const [identityMessage, setIdentityMessage] = useState("");
   const [ninConsent, setNinConsent] = useState(false);
+  const [ninNumber, setNinNumber] = useState("11111111111");
   const [banks, setBanks] = useState<Bank[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
   const [bankMessage, setBankMessage] = useState("");
@@ -245,10 +246,11 @@ export default function RiderOnboardingPage() {
     setBusy(true); setError(""); setIdentityMessage(""); setIdentity(null);
     try {
       if (!ninConsent) throw new Error("Please read the notice and give consent before online NIN verification.");
+      if (!/^\\d{11}$/.test(ninNumber.trim())) throw new Error("Enter the 11-digit sandbox test NIN: " + "1".repeat(11) + ".");
       if (!dateIsValid(dateOfBirth)) throw new Error("Enter a valid date of birth first.");
       const response = await fetch("/api/rider/onboarding/identity", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ nin: "11111111111", first_name: firstName, last_name: lastName, date_of_birth: dateOfBirth, consent_accepted: true, consent_version: CONSENT_VERSION }),
+        body: JSON.stringify({ nin: ninNumber.trim(), first_name: firstName, last_name: lastName, date_of_birth: dateOfBirth, consent_accepted: true, consent_version: CONSENT_VERSION }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.success !== true || !result.identity_verification?.id) throw new Error(result.message || "Online NIN verification could not be completed.");
@@ -487,11 +489,11 @@ export default function RiderOnboardingPage() {
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <Field label="First name for identity comparison"><input className={inputClass} value={firstName} readOnly /></Field>
               <Field label="Surname for identity comparison"><input className={inputClass} value={lastName} readOnly /></Field>
-              <Field label="Date of birth for identity comparison"><input className={inputClass} type="date" value={dateOfBirth} readOnly /></Field>
-              <Field label="Sandbox test NIN" hint="Fixed synthetic QA value. Never enter a real NIN in this sandbox flow."><input className={`${inputClass} font-bold tracking-[0.18em]`} value="11111111111" readOnly /></Field>
+              <Field label="Date of birth for identity comparison"><input className={inputClass} type="date" value={dateOfBirth} onChange={e => { setDateOfBirth(e.target.value); setIdentity(null); setIdentityMessage(""); }} /></Field>
+              <Field label="NIN number" hint={"Use the Youverify sandbox test NIN: " + "1".repeat(11) + ". Do not enter a real person’s NIN in the test environment."}><input className={`${inputClass} font-bold tracking-[0.18em]`} value={ninNumber} onChange={e => { setNinNumber(e.target.value.replace(/\\D/g, "").slice(0, 11)); setIdentity(null); setIdentityMessage(""); }} inputMode="numeric" autoComplete="off" maxLength={11} /></Field>
             </div>
             <label className="mt-5 flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-600"><input type="checkbox" className="mt-1 h-4 w-4 accent-[#F97316]" checked={ninConsent} onChange={e => setNinConsent(e.target.checked)} /><span>I have read the notice and expressly consent to MKH sending the information required for online NIN verification to its configured verification provider for this QA test.</span></label>
-            <button type="button" disabled={busy || !ninConsent || !firstName.trim() || !lastName.trim() || !dateIsValid(dateOfBirth)} onClick={verifyIdentity} className={`${primaryButton} mt-5 w-full sm:w-auto`}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Verify NIN in Youverify Sandbox</button>
+            <button type="button" disabled={busy || !ninConsent || !firstName.trim() || !lastName.trim() || !/^\\d{11}$/.test(ninNumber.trim()) || !dateIsValid(dateOfBirth)} onClick={verifyIdentity} className={`${primaryButton} mt-5 w-full sm:w-auto`}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Verify NIN in Youverify Sandbox</button>
             {identityMessage && <div className={`mt-4 rounded-2xl border p-4 text-sm leading-6 ${identity?.status === "verified" && identity.all_validation_passed ? "border-[#16A34A]/25 bg-[#16A34A]/[0.06] text-[#166534]" : "border-[#D4AF37]/40 bg-[#FFF8E9] text-[#0F172A]"}`}><strong>{identity?.status === "verified" && identity.all_validation_passed ? "Sandbox comparison passed" : "Provider result"}</strong><p className="mt-1">{identityMessage}</p>{identity?.id && <p className="mt-2 text-xs">Verification reference: {identity.id}</p>}</div>}
           </>}
 
