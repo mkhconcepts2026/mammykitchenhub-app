@@ -1783,7 +1783,6 @@ const resendEmailConfirmation = async () => {
                 }),
               });
               const result = await response.json().catch(() => ({}));
-              setNinNumber("");
               if (!response.ok || result?.success !== true || !result?.identity_verification?.id) {
                 throw new Error(result?.message || "Online NIN verification could not be completed.");
               }
@@ -1797,6 +1796,7 @@ const resendEmailConfirmation = async () => {
                 approvable_for_live_onboarding: verification.approvable_for_live_onboarding === true,
                 message: String(result.message || "Identity check completed."),
               });
+              setNinNumber("");
             } catch (error) {
               setNinError(error instanceof Error ? error.message : "Online NIN verification failed. Please try again.");
             } finally {
