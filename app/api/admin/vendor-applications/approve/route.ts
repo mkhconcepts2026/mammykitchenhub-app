@@ -30,4 +30,32 @@ export async function POST(request: NextRequest) {
   } catch {
     return vendorPayoutJson({ success: false, message: "A valid JSON request is required." }, 400);
   }
-  const appl¶»§q«^
+  const applicationId = String(body?.application_id ?? "").trim();
+  if (!UUID_RE.test(applicationId)) {
+    return vendorPayoutJson({ success: false, message: "A valid vendor application ID is required." }, 400);
+  }
+
+  const writeGuard = guardNonProductionProductionDatabaseWrite();
+  if (writeGuard) return writeGuard;
+
+  const { data, error } = await adminClient.rpc("mkh_approve_vendor_application_with_bank", {
+    p_application_id: applicationId,
+    p_admin_user_id: user.id,
+    p_admin_effective_role: role,
+  });
+  if (error) {
+    console.error("Atomic vendor application approval failed:", error.message);
+    return vendorPayoutJson({ success: false, message: "Vendor approval could not be completed. Confirm that the reviewed onboarding migration is installed and the application is eligible." }, 409);
+  }
+  if (!data?.success || !data?.vendor_id) {
+    return vendorPayoutJson({ success: false, message: data?.message || "Vendor approval could not be completed." }, 409);
+  }
+
+  return vendorPayoutJson({
+    success: true,
+    vendor_id: data.vendor_id,
+    application_id: applicationId,
+    beneficiary_linked: data.beneficiary_linked === true,
+    message: data.message || "Vendor application approval completed successfully.",
+  });
+}

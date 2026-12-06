@@ -19,4 +19,16 @@ export async function GET() {
     const payload = await paystackRequest<any>("/bank?currency=NGN&perPage=300");
     const unique = new Map<string, { code: string; name: string }>();
     if (Array.isArray(payload.data)) {
-      for ¶»§q«^
+      for (const item of payload.data) {
+        const code = String(item?.code ?? "").trim();
+        const name = String(item?.name ?? "").trim();
+        if (!code || !name || item?.active === false || unique.has(code)) continue;
+        unique.set(code, { code, name });
+      }
+    }
+    return json({ success: true, banks: [...unique.values()].sort((a, b) => a.name.localeCompare(b.name)), environment: "test" });
+  } catch (error) {
+    console.error("Rider onboarding TEST bank directory failed:", error instanceof Error ? error.message : "unknown error");
+    return json({ success: false, message: "Paystack TEST bank list is temporarily unavailable." }, 502);
+  }
+}

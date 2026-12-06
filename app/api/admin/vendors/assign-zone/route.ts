@@ -27,4 +27,50 @@ export async function POST(request: NextRequest) {
 
   let body: Record<string, unknown>;
   try {
-    const parsedBody: unknown = await request.json¶»§q«^
+    const parsedBody: unknown = await request.json();
+    if (typeof parsedBody !== "object" || parsedBody === null || Array.isArray(parsedBody)) {
+      return vendorPayoutJson({ success: false, message: "A valid JSON request is required." }, 400);
+    }
+    body = parsedBody as Record<string, unknown>;
+  } catch {
+    return vendorPayoutJson({ success: false, message: "A valid JSON request is required." }, 400);
+  }
+
+  const vendorId = typeof body.vendor_id === "string" ? body.vendor_id.trim() : "";
+  const territoryId = typeof body.territory_id === "string" ? body.territory_id.trim() : "";
+  const zoneId = typeof body.zone_id === "string" ? body.zone_id.trim() : "";
+  if (!UUID_RE.test(vendorId) || !UUID_RE.test(territoryId) || !UUID_RE.test(zoneId)) {
+    return vendorPayoutJson({ success: false, message: "Choose a valid vendor, Territory and Zone." }, 400);
+  }
+
+  const writeGuard = guardNonProductionProductionDatabaseWrite();
+  if (writeGuard) return writeGuard;
+
+  const { data, error } = await adminClient.rpc("mkh_reassign_vendor_zone_atomic", {
+    p_vendor_id: vendorId,
+    p_territory_id: territoryId,
+    p_zone_id: zoneId,
+    p_admin_user_id: user.id,
+    p_admin_effective_role: role,
+  });
+  if (error) {
+    console.error("Atomic vendor Zone reassignment failed:", error.message);
+    const known = /maximum of five|active Zone|multiple active|selected Territory|active vendor/i.test(error.message);
+    return vendorPayoutJson({
+      success: false,
+      message: known ? error.message : "Vendor Zone assignment could not be saved. Confirm the reviewed onboarding migration is installed and retry.",
+    }, 409);
+  }
+  if (!data?.success) {
+    return vendorPayoutJson({ success: false, message: data?.message || "Vendor Zone assignment could not be saved." }, 409);
+  }
+
+  return vendorPayoutJson({
+    success: true,
+    vendor_id: vendorId,
+    territory_id: territoryId,
+    zone_id: zoneId,
+    assignment_id: data.assignment_id ?? null,
+    message: data.message || "Vendor Zone assignment saved successfully.",
+  });
+}

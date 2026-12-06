@@ -33,4 +33,14 @@ export async function POST(request: Request) {
       adminClient.from("vendors").select("id").ilike("slug", slug).limit(1),
       (adminClient as any).from("vendor_applications").select("id,status").ilike("store_slug", slug).limit(20),
     ]);
-    if (vendorResult.error || ap¶»§q«^
+    if (vendorResult.error || applicationResult.error) {
+      console.error("Store slug availability lookup failed:", vendorResult.error?.message, applicationResult.error?.message);
+      return fail("Unable to confirm store URL availability. Please try again.", 503);
+    }
+    const reservedByApplication = (applicationResult.data ?? []).some((row: any) => String(row.status ?? "").toLowerCase() !== "rejected");
+    return NextResponse.json({ success: true, available: (vendorResult.data?.length ?? 0) === 0 && !reservedByApplication }, { headers: { "Cache-Control": "no-store, private" } });
+  } catch (error) {
+    console.error("Store slug availability request failed:", error instanceof Error ? error.message : "unknown error");
+    return fail("Unable to confirm store URL availability. Please try again.", 500);
+  }
+}

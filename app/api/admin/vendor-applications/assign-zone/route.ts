@@ -28,4 +28,43 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return vendorPayoutJson({ success: false, message: "A valid JSON request is required." }, 4¶»§q«^
+    return vendorPayoutJson({ success: false, message: "A valid JSON request is required." }, 400);
+  }
+
+  const applicationId = String(body?.application_id ?? "").trim();
+  const territoryId = String(body?.territory_id ?? "").trim();
+  const zoneId = String(body?.zone_id ?? "").trim();
+  if (!UUID_RE.test(applicationId) || !UUID_RE.test(territoryId) || !UUID_RE.test(zoneId)) {
+    return vendorPayoutJson({ success: false, message: "Choose a valid application, Territory and Zone." }, 400);
+  }
+
+  const writeGuard = guardNonProductionProductionDatabaseWrite();
+  if (writeGuard) return writeGuard;
+
+  const { data, error } = await adminClient.rpc("mkh_assign_vendor_application_zone", {
+    p_application_id: applicationId,
+    p_territory_id: territoryId,
+    p_zone_id: zoneId,
+    p_admin_user_id: user.id,
+    p_admin_effective_role: role,
+  });
+
+  if (error) {
+    console.error("Vendor application Zone reservation failed:", error.message);
+    const message = /maximum capacity|active Zone|pending applications|pending application/i.test(error.message)
+      ? error.message
+      : "Territory and Zone assignment could not be saved. Confirm the onboarding migration is installed and retry.";
+    return vendorPayoutJson({ success: false, message }, 409);
+  }
+  if (!data?.success) {
+    return vendorPayoutJson({ success: false, message: data?.message || "Territory and Zone assignment could not be saved." }, 409);
+  }
+
+  return vendorPayoutJson({
+    success: true,
+    application_id: applicationId,
+    territory_id: territoryId,
+    zone_id: zoneId,
+    message: data.message || "Territory and Zone assignment saved.",
+  });
+}
