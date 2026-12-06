@@ -54,6 +54,7 @@ export async function GET(request: Request) {
       email,
       phone,
       role: "rider_applicant",
+      must_change_password: false,
     });
 
     if (profileInsertError) {
