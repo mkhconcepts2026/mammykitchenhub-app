@@ -62,6 +62,7 @@ export default function RiderOnboardingPage() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
   const [uploading, setUploading] = useState<string>("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -156,10 +157,74 @@ export default function RiderOnboardingPage() {
         const response = await fetch("/api/rider/onboarding/application", { cache: "no-store" });
         const result = await response.json().catch(() => ({}));
         if (!active) return;
+        let applicationAlreadySubmitted = false;
         if (response.ok && result.success && Array.isArray(result.applications) && result.applications.length) {
           const current = result.applications[0] as Application;
           if (current.status === "requires_attention") setCorrectionMessage(current.admin_review_notes || "MKH has requested corrections. Review the application and upload the requested updates.");
-          else if (["pending", "under_review", "approved_test"].includes(current.status)) setApplication(current);
+          else if (["pending", "under_review", "approved_test"].includes(current.status)) {
+            setApplication(current);
+            applicationAlreadySubmitted = true;
+          }
+        }
+
+        if (!applicationAlreadySubmitted) {
+          const draftResponse = await fetch("/api/rider/onboarding/draft", { cache: "no-store" });
+          const draftResult = await draftResponse.json().catch(() => ({}));
+          if (!active) return;
+          if (draftResponse.ok && draftResult.success && draftResult.draft) {
+            const saved = draftResult.draft;
+            const draft = saved.draft_data ?? {};
+            setStep(Math.max(1, Math.min(TOTAL_STEPS, Number(saved.current_step) || 1)));
+            setEngagement(draft.engagement === "ride_to_own" || draft.engagement === "freelancer" ? draft.engagement : "");
+            setBikeOwnership(draft.bikeOwnership === "authorized_use" ? "authorized_use" : "owned");
+            setFirstName(String(draft.firstName ?? ""));
+            setLastName(String(draft.lastName ?? ""));
+            setDateOfBirth(String(draft.dateOfBirth ?? ""));
+            setPhone(String(draft.phone ?? profile?.phone ?? user.user_metadata?.phone ?? ""));
+            setAlternatePhone(String(draft.alternatePhone ?? ""));
+            setStateOfOrigin(String(draft.stateOfOrigin ?? ""));
+            setLgaOfOrigin(String(draft.lgaOfOrigin ?? ""));
+            setHomeAddress(String(draft.homeAddress ?? ""));
+            setHomeLandmark(String(draft.homeLandmark ?? ""));
+            setHomeState(String(draft.homeState ?? "Lagos"));
+            setHomeLga(String(draft.homeLga ?? ""));
+            setServiceArea(String(draft.serviceArea ?? ""));
+            setLatitude(typeof draft.latitude === "number" ? draft.latitude : null);
+            setLongitude(typeof draft.longitude === "number" ? draft.longitude : null);
+            setNinConsent(draft.ninConsent === true);
+            // Raw NIN and account numbers are intentionally never restored from a draft.
+            setRiderLicenseType(String(draft.riderLicenseType ?? "class_a"));
+            setRiderLicenseNumber(String(draft.riderLicenseNumber ?? ""));
+            setRiderLicenseExpiry(String(draft.riderLicenseExpiry ?? ""));
+            setBikeMake(String(draft.bikeMake ?? ""));
+            setBikeModel(String(draft.bikeModel ?? ""));
+            setRegistrationNumber(String(draft.registrationNumber ?? ""));
+            setEngineNumber(String(draft.engineNumber ?? ""));
+            setChassisNumber(String(draft.chassisNumber ?? ""));
+            setVehicleLicenseExpiry(String(draft.vehicleLicenseExpiry ?? ""));
+            setInsuranceExpiry(String(draft.insuranceExpiry ?? ""));
+            setRoadworthinessExpiry(String(draft.roadworthinessExpiry ?? ""));
+            setCommercialPermitRequired(String(draft.commercialPermitRequired ?? "unknown"));
+            setCommercialPermitExpiry(String(draft.commercialPermitExpiry ?? ""));
+            setNokName(String(draft.nokName ?? ""));
+            setNokRelationship(String(draft.nokRelationship ?? ""));
+            setNokPhone(String(draft.nokPhone ?? ""));
+            setNokAddress(String(draft.nokAddress ?? ""));
+            setBankCode(String(draft.bankCode ?? ""));
+            setBankName(String(draft.bankName ?? ""));
+            setIdentity(draftResult.identity_verification ?? null);
+            setIdentityMessage(draftResult.identity_verification?.status === "verified" ? "Your saved online identity verification result has been restored." : "");
+            setBankAccountId(String(draftResult.bank_account?.id ?? ""));
+            setVerifiedAccountName(String(draftResult.bank_account?.account_name ?? ""));
+            setBankMessage(draftResult.bank_account?.id ? "Your saved Paystack TEST bank verification has been restored." : "");
+            setDeclarations({
+              accurate: draft.declarations?.accurate === true,
+              safety: draft.declarations?.safety === true,
+              privacy: draft.declarations?.privacy === true,
+              noCod: draft.declarations?.noCod === true,
+            });
+            setNotice("Welcome back. Your saved Rider Application progress has been restored.");
+          }
         }
         void refreshDocuments();
       } catch {
@@ -314,14 +379,79 @@ export default function RiderOnboardingPage() {
     return "";
   }
 
-  function nextStep() {
-    setError(""); setNotice("");
-    const validation = validateStep(step + 1);
-    if (validation) { setError(validation); return; }
-    setStep(current => Math.min(TOTAL_STEPS, current + 1));
+  function buildDraftData() {
+    return {
+      engagement,
+      bikeOwnership,
+      firstName, lastName, dateOfBirth, phone, alternatePhone,
+      stateOfOrigin, lgaOfOrigin, homeAddress, homeLandmark, homeState, homeLga, serviceArea,
+      latitude, longitude,
+      ninConsent,
+      riderLicenseType, riderLicenseNumber, riderLicenseExpiry,
+      bikeMake, bikeModel, registrationNumber, engineNumber, chassisNumber,
+      vehicleLicenseExpiry, insuranceExpiry, roadworthinessExpiry,
+      commercialPermitRequired, commercialPermitExpiry,
+      nokName, nokRelationship, nokPhone, nokAddress,
+      bankCode, bankName,
+      identityId: identity?.id ?? "",
+      bankAccountId,
+      declarations: { ...declarations },
+    };
   }
 
-  function previousStep() { setError(""); setNotice(""); setStep(current => Math.max(1, current - 1)); }
+  async function persistDraft(targetStep: number) {
+    setDraftSaving(true);
+    try {
+      const response = await fetch("/api/rider/onboarding/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ current_step: targetStep, draft_data: buildDraftData() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true) {
+        throw new Error(result.message || "We could not save your application progress. Please try again.");
+      }
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "We could not save your application progress. Please try again.");
+      return false;
+    } finally {
+      setDraftSaving(false);
+    }
+  }
+
+  async function saveProgress() {
+    setError("");
+    setNotice("");
+    const saved = await persistDraft(step);
+    if (saved) setNotice("Progress saved securely. Sign in again whenever you are ready to continue.");
+  }
+
+  async function nextStep() {
+    setError("");
+    setNotice("");
+    const targetStep = Math.min(TOTAL_STEPS, step + 1);
+    const validation = validateStep(targetStep);
+    if (validation) { setError(validation); return; }
+    const saved = await persistDraft(targetStep);
+    if (saved) {
+      setStep(targetStep);
+      setNotice("Saved. Your progress will be waiting for you when you sign in again.");
+    }
+  }
+
+  async function previousStep() {
+    setError("");
+    setNotice("");
+    const targetStep = Math.max(1, step - 1);
+    if (targetStep === step) return;
+    const saved = await persistDraft(targetStep);
+    if (saved) {
+      setStep(targetStep);
+      setNotice("Your updated progress has been saved.");
+    }
+  }
 
   async function submitApplication() {
     setBusy(true); setError(""); setNotice("");
@@ -417,7 +547,7 @@ export default function RiderOnboardingPage() {
             <p className="mt-1 text-xs text-slate-500">Signed-in account: {email}</p>
           </div>
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-            <div><h1 className="text-2xl font-extrabold tracking-tight text-[#0F172A] sm:text-3xl">Rider Application</h1><p className="mt-1 text-sm text-slate-500">Complete each section to submit your application for review.</p></div>
+            <div><h1 className="text-2xl font-extrabold tracking-tight text-[#0F172A] sm:text-3xl">Rider Application</h1><p className="mt-1 text-sm text-slate-500">Your progress is saved as you continue. Sign in again to resume from your last saved step.</p></div>
             <span className="rounded-full border border-[#D4AF37]/50 bg-[#FFF8E9] px-4 py-2 text-xs font-extrabold text-[#0F172A]">Step {step} of {TOTAL_STEPS}</span>
           </div>
           <div className="mt-6 h-2 overflow-hidden rounded-full bg-slate-100" aria-label={`Application progress ${progress}%`}><div className="h-full rounded-full bg-[#F97316] transition-all" style={{ width: `${progress}%` }} /></div>
@@ -588,8 +718,11 @@ export default function RiderOnboardingPage() {
           {error && <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-700">{error}</p>}
           {notice && <p role="status" className="mt-4 rounded-xl border border-[#16A34A]/25 bg-[#16A34A]/[0.06] p-3 text-sm text-[#166534]">{notice}</p>}
           <div className="mt-8 flex flex-col-reverse justify-between gap-3 border-t border-slate-100 pt-6 sm:flex-row">
-            <button type="button" onClick={previousStep} disabled={step === 1 || busy || Boolean(uploading)} className={secondaryButton}><ArrowLeft className="h-4 w-4" />Previous</button>
-            {step < TOTAL_STEPS ? <button type="button" onClick={nextStep} disabled={busy || Boolean(uploading)} className={primaryButton}>Continue<ArrowRight className="h-4 w-4" /></button> : <button type="button" onClick={submitApplication} disabled={busy || Boolean(uploading) || !identity?.id || !bankAccountId || !Object.values(declarations).every(Boolean)} className={primaryButton}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}Submit Rider Application</button>}
+            <button type="button" onClick={previousStep} disabled={step === 1 || busy || draftSaving || Boolean(uploading)} className={secondaryButton}><ArrowLeft className="h-4 w-4" />Previous</button>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <button type="button" onClick={saveProgress} disabled={busy || draftSaving || Boolean(uploading)} className={secondaryButton}>{draftSaving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}Save progress</button>
+              {step < TOTAL_STEPS ? <button type="button" onClick={nextStep} disabled={busy || draftSaving || Boolean(uploading)} className={primaryButton}>{draftSaving ? "Saving…" : "Save & Continue"}<ArrowRight className="h-4 w-4" /></button> : <button type="button" onClick={submitApplication} disabled={busy || draftSaving || Boolean(uploading) || !identity?.id || !bankAccountId || !Object.values(declarations).every(Boolean)} className={primaryButton}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}Submit Rider Application</button>}
+            </div>
           </div>
         </div>
         <footer className="border-t border-slate-100 bg-[#0F172A] px-5 py-4 text-center text-[11px] font-semibold tracking-wide text-slate-300">MAMMY KITCHEN HUB · <span className="text-[#D4AF37]">GOOD FOOD.</span> <span className="text-[#F97316]">GREAT EXPERIENCE.</span></footer>
