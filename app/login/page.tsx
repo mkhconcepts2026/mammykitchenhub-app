@@ -148,6 +148,12 @@ const [showPassword,
         return;
       }
 
+      if (profileRole === "vendor_applicant") {
+        await delay(300);
+        router.replace("/vendor-onboarding?resume=1");
+        return;
+      }
+
       if (profile?.must_change_password) {
         await delay(700);
         router.push("/change-password");
@@ -259,8 +265,8 @@ switch (role) {
 
   default:
 
-  await delay(700);
-    router.push("/dashboard");
+    await supabase.auth.signOut();
+    setError("Your account does not have an assigned dashboard. Please contact MKH Support.");
 
 }
 
