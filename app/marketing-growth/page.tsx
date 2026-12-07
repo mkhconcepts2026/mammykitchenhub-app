@@ -29,6 +29,10 @@ type Overview = {
       impressions: number; clicks: number; installs: number;
       redemptions: number; attributedOrders: number;
       attributedOrderValue: number; actualSpend: number;
+      leads: number; newCustomers: number; vendorLeads: number; vendorSignups: number;
+      riderLeads: number; riderSignups: number; referralSignups: number;
+      loyaltyRedemptions: number; deliveryCreditsRedeemed: number;
+      attributedContributionMargin: number;
     };
   };
   weekly: Array<{week:string;orders:number;delivered:number;orderValue:number}>;
@@ -36,6 +40,14 @@ type Overview = {
 type CampaignMetrics = {
   impressions:number;clicks:number;installs:number;redemptions:number;
   attributed_orders:number;attributed_order_value:number;actual_spend:number;
+  leads:number;new_customers:number;vendor_leads:number;vendor_signups:number;
+  rider_leads:number;rider_signups:number;referral_signups:number;
+  loyalty_redemptions:number;delivery_credits_redeemed:number;
+  attributed_contribution_margin:number;
+};
+type SocialAccount = {
+  id:string;platform:string;display_name:string;handle:string;profile_url:string;
+  connection_status:string;last_synced_at:string|null;last_error:string|null;
 };
 type Campaign = {
   id:string;name:string;objective:string;campaign_type:string;channel:string;
@@ -49,8 +61,12 @@ const supabase=createClient();
 const money=(value:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(value);
 const count=(value:number)=>Number(value??0).toLocaleString("en-NG");
 const typeLabels:Record<string,string>={
- acquisition:"Customer acquisition",retention:"Customer retention",referral:"Referral",
- gift_card:"Gift card campaign",promotion:"Promotion",vendor_spotlight:"Vendor spotlight",
+ launch:"Launch campaign",acquisition:"Customer acquisition",customer_acquisition:"Customer acquisition",
+ retention:"Customer retention",referral:"Referral programme",loyalty:"Loyalty programme",
+ vendor_acquisition:"Vendor acquisition",rider_acquisition:"Rider acquisition",
+ operational:"Rider / customer operations",social_media:"Social media campaign",
+ paid_advertising:"Paid advertising",corporate_partnership:"Corporate partnership",
+ gift_card:"Gift cards & rewards",promotion:"Promotion",vendor_spotlight:"Vendor spotlight",
  brand_awareness:"Brand awareness",other:"Other",
 };
 const channelLabels:Record<string,string>={
@@ -76,13 +92,48 @@ const blankCampaign={
 const blankMetrics={
  metric_date:new Date().toISOString().slice(0,10),
  impressions:"0",clicks:"0",installs:"0",redemptions:"0",attributed_orders:"0",
- attributed_order_value:"0",actual_spend:"0",source:"manual",source_reference:"",notes:"",
+ leads:"0",new_customers:"0",vendor_leads:"0",vendor_signups:"0",
+ rider_leads:"0",rider_signups:"0",referral_signups:"0",loyalty_redemptions:"0",
+ delivery_credits_redeemed:"0",attributed_order_value:"0",actual_spend:"0",
+ attributed_contribution_margin:"0",source:"manual",source_reference:"",notes:"",
 };
+const socialPlatforms=[
+ {id:"facebook",label:"Facebook",description:"MKH Page and community"},
+ {id:"instagram",label:"Instagram",description:"Visual campaigns and Reels"},
+ {id:"tiktok",label:"TikTok",description:"Short-form discovery"},
+ {id:"youtube",label:"YouTube",description:"Video and launch storytelling"},
+ {id:"x",label:"X",description:"Announcements and conversations"},
+ {id:"linkedin",label:"LinkedIn",description:"Corporate partnerships"},
+ {id:"whatsapp",label:"WhatsApp Business",description:"Customer enquiries and updates"},
+ {id:"threads",label:"Threads",description:"Community conversation"},
+ {id:"snapchat",label:"Snapchat",description:"Short-form awareness"},
+ {id:"other",label:"Other",description:"Additional official channel"},
+];
+const growthPillars=[
+ {title:"Customer acquisition",description:"App downloads, first orders, local awareness and conversion by launch territory."},
+ {title:"Referral & loyalty",description:"Customer referrals, repeat orders, loyalty milestones and redemption tracking."},
+ {title:"Vendor acquisition",description:"Vendor leads, applications, approved kitchens and cost per activated vendor."},
+ {title:"Rider & customer operations",description:"Rider recruitment, customer education, service updates and operational adoption."},
+ {title:"Social media strategy",description:"Content calendar, channel ownership, community response and organic reach."},
+ {title:"Paid advertising",description:"Controlled Meta, TikTok, Google and other paid campaigns with CAC guardrails."},
+ {title:"Corporate partnerships",description:"Workplace, estate, school, event and institutional partnership pipeline."},
+ {title:"Gift cards & rewards",description:"Delivery credits, referral rewards and gift-card campaigns with redemption reporting."},
+ {title:"Marketing budget & ROI",description:"Planned versus actual spend, CAC, ROAS and contribution-based return."},
+];
+const launchPhases=[
+ {period:"Days 1–30",title:"Launch & awareness",items:["Finalise the first-100 customer delivery-credit rules and redemption QA","Publish launch announcement and local content calendar","Activate customer acquisition in the approved launch territories","Prepare vendor and rider recruitment creatives","Start daily acquisition, order and service-quality reporting"]},
+ {period:"Days 31–60",title:"Acquire & activate",items:["Run referral and repeat-order campaigns after reward rules are approved","Expand vendor acquisition and track approved vendors by territory","Run rider supply and customer education campaigns","Test paid advertising in controlled budgets with CAC thresholds","Approach corporate and community partnership prospects"]},
+ {period:"Days 61–90",title:"Retain & optimise",items:["Compare CAC, ROAS and contribution margin by channel","Scale the strongest customer and vendor acquisition sources","Optimise referral and loyalty journeys using redemption data","Build partner campaigns and vendor spotlight programmes","Publish a 90-day performance review and next-quarter budget"]},
+];
 
 export default function MarketingGrowthDashboard(){
  const router=useRouter();
  const [overview,setOverview]=useState<Overview|null>(null);
  const [campaigns,setCampaigns]=useState<Campaign[]>([]);
+ const [socialAccounts,setSocialAccounts]=useState<SocialAccount[]>([]);
+ const [showAddSocial,setShowAddSocial]=useState(false);
+ const [socialBusy,setSocialBusy]=useState(false);
+ const [socialForm,setSocialForm]=useState({platform:"instagram",display_name:"",handle:"",profile_url:""});
  const [agentName,setAgentName]=useState("Marketing & Growth");
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
@@ -100,13 +151,15 @@ export default function MarketingGrowthDashboard(){
  const loadData=useCallback(async()=>{
   setLoading(true);setError("");
   try{
-   const [overviewResponse,campaignResponse]=await Promise.all([
+   const [overviewResponse,campaignResponse,socialResponse]=await Promise.all([
     fetch("/api/marketing-growth/overview",{cache:"no-store"}),
     fetch("/api/marketing-growth/campaigns?status=all&type=all",{cache:"no-store"}),
+    fetch("/api/marketing-growth/social-accounts",{cache:"no-store"}),
    ]);
-   const [overviewData,campaignData]=await Promise.all([
+   const [overviewData,campaignData,socialData]=await Promise.all([
     overviewResponse.json().catch(()=>({})),
     campaignResponse.json().catch(()=>({})),
+    socialResponse.json().catch(()=>({})),
    ]);
    if(overviewResponse.status===401||overviewResponse.status===403){
     setError(overviewData.message||"Marketing & Growth access is not assigned to this account.");
@@ -115,8 +168,10 @@ export default function MarketingGrowthDashboard(){
    }
    if(!overviewResponse.ok||!overviewData.success)throw new Error(overviewData.message||"Growth analytics could not be loaded.");
    if(!campaignResponse.ok||!campaignData.success)throw new Error(campaignData.message||"Campaign plans could not be loaded.");
+   if(!socialResponse.ok||!socialData.success)throw new Error(socialData.message||"MKH social profiles could not be loaded.");
    setOverview(overviewData);
    setCampaigns(campaignData.campaigns??[]);
+   setSocialAccounts(socialData.accounts??[]);
    const {data:{user}}=await supabase.auth.getUser();
    if(user?.id){
     const {data:profile}=await supabase.from("profiles").select("full_name,email").eq("id",user.id).maybeSingle();
@@ -182,6 +237,36 @@ export default function MarketingGrowthDashboard(){
    await loadData();
   }catch(err){setError(err instanceof Error?err.message:"Campaign report could not be saved.");}
   finally{setBusy(false);}
+ }
+
+ async function addSocialProfile(event:React.FormEvent){
+  event.preventDefault();setSocialBusy(true);setError("");setNotice("");
+  try{
+   const response=await fetch("/api/marketing-growth/social-accounts",{
+    method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
+    body:JSON.stringify(socialForm),
+   });
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||!result.success)throw new Error(result.message||"Social profile could not be be added.");
+   setSocialAccounts(current=>[...current,result.account].sort((a,b)=>a.platform.localeCompare(b.platform)));
+   setSocialForm({platform:"instagram",display_name:"",handle:"",profile_url:""});
+   setShowAddSocial(false);
+   setNotice(result.message||"Social profile added.");
+  }catch(err){setError(err instanceof Error?err.message:"Social profile could not be added.");}
+  finally{setSocialBusy(false);}
+ }
+
+ async function removeSocialProfile(account:SocialAccount){
+  if(!window.confirm("Remove @" + account.handle + " from the MKH dashboard?"))return;
+  setSocialBusy(true);setError("");setNotice("");
+  try{
+   const response=await fetch("/api/marketing-growth/social-accounts/" + account.id,{method:"DELETE",cache:"no-store"});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||!result.success)throw new Error(result.message||"Social profile could not be removed.");
+   setSocialAccounts(current=>current.filter(item=>item.id!==account.id));
+   setNotice(result.message||"Social profile removed.");
+  }catch(err){setError(err instanceof Error?err.message:"Social profile could not be removed.");}
+  finally{setSocialBusy(false);}
  }
 
  async function signOut(){await supabase.auth.signOut();router.replace("/login");}
