@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-type GoogleSignInFlow = "rider" | "vendor";
+type GoogleSignInFlow = "rider" | "vendor" | "auto";
 
 type Props = {
   flow: GoogleSignInFlow;
