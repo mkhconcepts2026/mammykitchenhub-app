@@ -322,6 +322,56 @@ export default function MarketingGrowthDashboard(){
       <Metric title="Attributed orders reported" value={count(globalMetrics?.attributedOrders??0)} subtitle="Campaign reporting records" icon={<BarChart3 className="h-5 w-5"/>} tint="purple"/>
      </section>
 
+     <section className="mb-6 grid gap-5 xl:grid-cols-[1.05fr_0.95fr]">
+      <div className="rounded-2xl border border-[#F97316]/30 bg-white p-5 shadow-sm">
+       <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F97316]">MKH launch offer blueprint</p><h2 className="mt-1 text-xl font-extrabold">First 100 customers · ₦2,000 Delivery Credit</h2></div>
+        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[10px] font-extrabold text-amber-800">Draft proposal</span>
+       </div>
+       <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-semibold text-slate-500">Eligible customers</p><p className="mt-1 text-2xl font-extrabold">100</p></div>
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-semibold text-slate-500">Credit per customer</p><p className="mt-1 text-2xl font-extrabold">₦2,000</p></div>
+       </div>
+       <div className="mt-3 rounded-xl border border-slate-200 p-3"><p className="text-[10px] font-semibold text-slate-500">Maximum planned credit exposure</p><p className="mt-1 text-2xl font-extrabold text-[#F97316]">₦200,000</p><p className="mt-1 text-[10px] leading-4 text-slate-500">100 × ₦2,000, assuming all eligible customers redeem the full credit. This is a planning ceiling, not a committed expense or issued reward.</p></div>
+       <p className="mt-3 text-xs leading-5 text-slate-600">Proposed purpose: encourage the first 100 customers to download MKH and place their first qualifying order. Eligibility, expiry, one-time use, territory rules and the wallet / checkout redemption mechanism must be approved and tested before activation.</p>
+       <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-bold text-amber-700">Not activated · No credits issued</span><button onClick={()=>{setCampaignForm({...blankCampaign,name:"First 100 customers — ₦2,000 delivery credit",objective:"Acquire the first 100 MKH customers by offering a ₦2,000 delivery credit for each eligible customer's first qualifying order. Final eligibility, expiry and redemption rules require approval.",campaign_type:"launch",channel:"in_app",planned_budget:"200000",offer_description:"Proposed maximum exposure: ₦200,000 (100 customers × ₦2,000). Planning only; do not issue or redeem credits until the approved rewards and checkout workflow is implemented."});setShowCreate(true);}} className="rounded-xl bg-[#F97316] px-4 py-2.5 text-xs font-extrabold text-white">Create launch campaign plan</button></div>
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+       <div className="mb-3"><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F97316]">Growth strategy</p><h2 className="mt-1 text-xl font-extrabold">MKH marketing workstreams</h2><p className="mt-1 text-xs text-slate-500">The campaign register should classify and report against each of these pillars.</p></div>
+       <div className="grid gap-2 sm:grid-cols-2">
+        {growthPillars.map((pillar,index)=><div key={pillar.title} className="rounded-xl bg-slate-50 p-3"><div className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0F172A] text-[10px] font-extrabold text-white">{index+1}</span><h3 className="text-xs font-extrabold">{pillar.title}</h3></div><p className="mt-2 text-[10px] leading-4 text-slate-500">{pillar.description}</p></div>)}
+       </div>
+      </div>
+     </section>
+
+     <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F97316]">Launch roadmap</p><h2 className="mt-1 text-xl font-extrabold">30 / 60 / 90-day marketing plan</h2><p className="mt-1 text-xs text-slate-500">A phased launch checklist; day counts begin from the approved campaign start date.</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-500">Planning framework</span></div>
+      <div className="grid gap-3 lg:grid-cols-3">
+       {launchPhases.map(phase=><div key={phase.period} className="rounded-xl border border-slate-200 p-4"><p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-[#F97316]">{phase.period}</p><h3 className="mt-1 font-extrabold">{phase.title}</h3><ul className="mt-3 space-y-2">{phase.items.map(item=><li key={item} className="flex gap-2 text-xs leading-5 text-slate-600"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF37]"/>{item}</li>)}</ul></div>)}
+      </div>
+     </section>
+
+     <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F97316]">Official channels</p><h2 className="mt-1 text-xl font-extrabold">MKH Social Media Accounts</h2><p className="mt-1 text-xs text-slate-500">Register the approved MKH profiles here. Profile links are different from authorised provider API connections.</p></div><button onClick={()=>setShowAddSocial(value=>!value)} className="inline-flex items-center gap-2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-extrabold text-white"><Plus className="h-4 w-4"/>{showAddSocial?"Close form":"Add official handle"}</button></div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+       {socialPlatforms.map(platform=>{
+        const accounts=socialAccounts.filter(account=>account.platform===platform.id);
+        return <div key={platform.id} className="rounded-xl border border-slate-200 p-3">
+         <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-extrabold">{platform.label}</h3><span className={`rounded-full px-2 py-1 text-[9px] font-extrabold ${accounts.some(a=>a.connection_status==="oauth_connected")?"bg-emerald-50 text-emerald-700":accounts.length?"bg-amber-50 text-amber-800":"bg-slate-100 text-slate-500"}`}>{accounts.some(a=>a.connection_status==="oauth_connected")?"API connected":accounts.length?"Profile added":"Not added"}</span></div>
+         <p className="mt-1 text-[10px] text-slate-500">{platform.description}</p>
+         {accounts.length?accounts.map(account=><div key={account.id} className="mt-3 border-t border-slate-100 pt-2"><p className="truncate text-xs font-bold">@{account.handle}</p><p className="mt-1 text-[9px] text-slate-500">{account.connection_status==="oauth_connected"?"Authorised API account":"Profile link only · API not authorised"}</p><div className="mt-2 flex items-center justify-between gap-2"><a href={account.profile_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[10px] font-bold text-[#F97316]">Open profile <ExternalLink className="h-3 w-3"/></a><button disabled={socialBusy} onClick={()=>void removeSocialProfile(account)} className="text-[10px] font-semibold text-red-600 disabled:opacity-50">Remove</button></div></div>):<p className="mt-3 border-t border-slate-100 pt-2 text-[10px] text-slate-400">Official profile link not yet recorded</p>}
+        </div>;
+       })}
+      </div>
+      {showAddSocial&&<form onSubmit={addSocialProfile} className="mt-4 grid gap-3 rounded-xl border border-orange-200 bg-orange-50/40 p-4 sm:grid-cols-2 xl:grid-cols-4">
+       <label className="text-xs font-bold text-slate-600">Platform<select value={socialForm.platform} onChange={event=>setSocialForm(old=>({...old,platform:event.target.value}))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">{socialPlatforms.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+       <label className="text-xs font-bold text-slate-600">Account / page name<input required maxLength={120} value={socialForm.display_name} onChange={event=>setSocialForm(old=>({...old,display_name:event.target.value}))} placeholder="Mammy Kitchen Hub" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+       <label className="text-xs font-bold text-slate-600">Handle<input required maxLength={80} value={socialForm.handle} onChange={event=>setSocialForm(old=>({...old,handle:event.target.value.replace(/^@+/,"")}))} placeholder="mkh handle" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+       <label className="text-xs font-bold text-slate-600">Official profile URL<input required type="url" value={socialForm.profile_url} onChange={event=>setSocialForm(old=>({...old,profile_url:event.target.value}))} placeholder="https://www.instagram.com/..." className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+       <div className="sm:col-span-2 xl:col-span-4 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] leading-4 text-slate-500">Only register accounts owned or controlled by MKH. Do not enter passwords, API keys or access tokens here.</p><button type="submit" disabled={socialBusy} className="rounded-xl bg-[#F97316] px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50">{socialBusy?"Saving…":"Save official profile"}</button></div>
+      </form>}
+     </section>
+
      <section className="mb-6 grid gap-5 xl:grid-cols-[1.25fr_0.75fr]">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-extrabold">Marketplace activity trend</h2><p className="text-xs text-slate-500">Weekly order counts · last 90 days</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-500">MKH Production data</span></div>
