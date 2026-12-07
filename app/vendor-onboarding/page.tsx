@@ -1162,6 +1162,14 @@ const resendEmailConfirmation = async () => {
       <GoogleSignInButton
         flow="vendor"
         onBeforeRedirect={() => {
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(vendorData.storeSlug) || !vendorData.storeSlug) {
+            alert("Please choose a valid store URL before continuing with Google.");
+            return false;
+          }
+          if (slugAvailable !== true) {
+            alert("Please wait until the store URL is confirmed as available before continuing with Google.");
+            return false;
+          }
           const draft = {
             vendorType: vendorData.vendorType,
             kitchenName: vendorData.kitchenName,
@@ -1176,6 +1184,7 @@ const resendEmailConfirmation = async () => {
             "mkh-vendor-onboarding-oauth-draft",
             JSON.stringify(draft)
           );
+          return true;
         }}
       />
       <div className="flex items-center gap-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">
