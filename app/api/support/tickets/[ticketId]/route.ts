@@ -86,7 +86,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ t
         updates.resolved_at = new Date().toISOString();
         events.push({ event_type: "ticket_resolved", field_name: "status", old_value: before.status, new_value: next });
       } else {
-        if (before.status === "resolved" || before.status === "closed") {
+        const isReopening = (before.status === "resolved" || before.status === "closed") && !["resolved","closed"].includes(next);
+        if (isReopening) {
           updates.resolved_at = null;
           updates.closed_at = null;
           events.push({ event_type: "ticket_reopened", field_name: "status", old_value: before.status, new_value: next });
@@ -95,7 +96,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ t
         }
       }
       if (next === "closed") updates.closed_at = new Date().toISOString();
-      else if (next !== "resolved") updates.closed_at = null;
+      else if (next !== "resolved" && next !== "closed") updates.closed_at = null;
     }
   }
 
@@ -113,6 +114,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ t
     if (next && !UUID.test(next)) return supportJson({ success: false, message: "Invalid support agent." }, 400);
     if (next && !(await validSupportAssignee(next))) {
       return supportJson({ success: false, message: "Cases can only be assigned to an active Customer Support employee." }, 400);
+    }
+    if (result.access.role === "SUPPORT" && next !== before.assigned_to) {
+      if (next && next !== result.access.user.id) {
+        return supportJson({ success: false, message: "Support agents can assign a case to themselves; team reassignment requires an Admin or COO." }, 403);
+      }
+      if (before.assigned_to && before.assigned_to !== result.access.user.id) {
+        return supportJson({ success: false, message: "This case is assigned to another support agent. Ask an Admin or COO to reassign it." }, 403);
+      }
     }
     if (next !== before.assigned_to) {
       updates.assigned_to = next;
