@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 
 export default function LoginPage() {
 
@@ -313,6 +314,15 @@ switch (role) {
           Login
 
         </h1>
+
+        <div className="mb-6 space-y-3">
+          <GoogleSignInButton flow="auto" />
+          <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span>Or sign in with email</span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+        </div>
 
         <div className="
           space-y-4

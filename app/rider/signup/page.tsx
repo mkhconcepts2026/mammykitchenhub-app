@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 
 export default function RiderSignupPage() {
   const router = useRouter();
@@ -125,6 +126,17 @@ export default function RiderSignupPage() {
             <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0F172A]">{awaitingOtp ? "Verify your email" : "Create your account"}</h2>
             <p className="mt-2 text-sm leading-6 text-slate-500">{awaitingOtp ? "Enter the one-time code sent to your inbox. Successful verification takes you directly to Rider Onboarding." : "Your account gives you access to the application form. It does not activate you for delivery assignments."}</p>
           </div>
+
+          {!awaitingOtp && (
+            <div className="mb-6 space-y-3">
+              <GoogleSignInButton flow="rider" />
+              <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                <span className="h-px flex-1 bg-slate-200" />
+                <span>Or register with email</span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+            </div>
+          )}
 
           {!awaitingOtp ? (
             <form onSubmit={startSignup} className="space-y-4">

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { createClient } from "@/lib/supabase/client";
 import BusinessLocationSelector from "@/components/vendor-onboarding/BusinessLocationSelector";
+import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 
 const supabase = createClient();
 
@@ -184,6 +185,90 @@ const [verifiedBusinessLocation, setVerifiedBusinessLocation] = useState<{
   lcdaName: string;
   lgaName: string;
 } | null>(null);
+useEffect(() => {
+  const params = new URLSearchParams(window.location.search);
+  const googleState = params.get("google");
+
+  if (googleState === "account-not-eligible") {
+    window.alert(
+      "This Google account is already registered with MKH under another role. The vendor application currently requires a separate Vendor Applicant account. Please use a different Google account or contact MKH Support."
+    );
+    window.history.replaceState({}, "", "/vendor-onboarding");
+    return;
+  }
+
+  if (googleState !== "connected") return;
+
+  let cancelled = false;
+  const resumeGoogleVendorApplication = async () => {
+    try {
+      const stored = window.sessionStorage.getItem("mkh-vendor-onboarding-oauth-draft");
+      let draft: Record<string, string> = {};
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            draft = parsed as Record<string, string>;
+          }
+        } catch {
+          draft = {};
+        }
+      }
+
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (cancelled) return;
+      if (authError || !user?.id || !user.email) {
+        window.alert("Google sign-in was not completed. Please try again.");
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (cancelled) return;
+
+      if (profileError || String(profile?.role ?? "").trim().toLowerCase() !== "vendor_applicant") {
+        window.alert("The signed-in account is not eligible to continue Vendor Onboarding.");
+        return;
+      }
+
+      const googleName = String(
+        user.user_metadata?.full_name ?? user.user_metadata?.name ?? ""
+      ).trim();
+
+      setVendorData((current) => ({
+        ...current,
+        vendorType: typeof draft.vendorType === "string" ? draft.vendorType : current.vendorType,
+        kitchenName: typeof draft.kitchenName === "string" ? draft.kitchenName : current.kitchenName,
+        phone: typeof draft.phone === "string" ? draft.phone : current.phone,
+        address: typeof draft.address === "string" ? draft.address : current.address,
+        ownerName: current.ownerName || (typeof draft.ownerName === "string" ? draft.ownerName : googleName),
+        ownerPhone: typeof draft.ownerPhone === "string" ? draft.ownerPhone : current.ownerPhone,
+        ownerEmail: typeof draft.ownerEmail === "string" ? draft.ownerEmail : (current.ownerEmail || user.email || ""),
+        email: user.email || "",
+        storeSlug: typeof draft.storeSlug === "string" ? draft.storeSlug : current.storeSlug,
+        authUserId: user.id,
+        password: "",
+        confirmPassword: "",
+      }));
+
+      window.sessionStorage.removeItem("mkh-vendor-onboarding-oauth-draft");
+      window.history.replaceState({}, "", "/vendor-onboarding");
+      setStep(6);
+    } catch (error) {
+      console.error("MKH Google Vendor Onboarding resume failed:", error);
+      window.alert("We could not restore your Vendor Onboarding details. Please refresh and contact MKH Support if the issue continues.");
+    }
+  };
+
+  void resumeGoogleVendorApplication();
+  return () => {
+    cancelled = true;
+  };
+}, []);
+
 useEffect(() => {
   if (step !== 7) return;
   let cancelled = false;
@@ -1074,6 +1159,39 @@ const resendEmailConfirmation = async () => {
 
     <div className="space-y-4">
 
+      <GoogleSignInButton
+        flow="vendor"
+        onBeforeRedirect={() => {
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(vendorData.storeSlug) || !vendorData.storeSlug) {
+            alert("Please choose a valid store URL before continuing with Google.");
+            return false;
+          }
+          if (slugAvailable !== true) {
+            alert("Please wait until the store URL is confirmed as available before continuing with Google.");
+            return false;
+          }
+          const draft = {
+            vendorType: vendorData.vendorType,
+            kitchenName: vendorData.kitchenName,
+            phone: vendorData.phone,
+            address: vendorData.address,
+            ownerName: vendorData.ownerName,
+            ownerPhone: vendorData.ownerPhone,
+            ownerEmail: vendorData.ownerEmail,
+            storeSlug: vendorData.storeSlug,
+          };
+          window.sessionStorage.setItem(
+            "mkh-vendor-onboarding-oauth-draft",
+            JSON.stringify(draft)
+          );
+          return true;
+        }}
+      />
+      <div className="flex items-center gap-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">
+        <span className="h-px flex-1 bg-slate-200" />
+        <span>Or create an email and password</span>
+        <span className="h-px flex-1 bg-slate-200" />
+      </div>
 
       <input
         placeholder="Choose your store URL (e.g. mamas-kitchen)"
