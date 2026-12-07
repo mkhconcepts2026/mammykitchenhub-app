@@ -82,5 +82,14 @@ export async function POST(request: NextRequest) {
     return json({ success: false, message: error.message || "Rider Application submission failed." }, 400);
   }
   if (!data?.success) return json({ success: false, message: data?.message || "Rider Application was not accepted." }, 400);
+
+  // Once a formal application is submitted, remove its editable draft.
+  // The submitted application and document records remain the source of truth.
+  const { error: draftDeleteError } = await adminClient.from("rider_onboarding_drafts")
+    .delete().eq("applicant_user_id", user.id);
+  if (draftDeleteError) {
+    console.error("Submitted Rider Application draft cleanup failed:", draftDeleteError.message);
+  }
+
   return json({ success: true, application: data.application, is_test_application: true, message: data.message });
 }
