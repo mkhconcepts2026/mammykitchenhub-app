@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
   let body: any;
   try { body = await request.json(); } catch { return supportJson({ success: false, message: "A valid JSON request is required." }, 400); }
 
-  const customerUserId = clean(body?.customer_user_id, 80) || null;
+  let customerUserId = clean(body?.customer_user_id, 80) || null;
   const orderId = clean(body?.order_id, 80) || null;
   let customerName = clean(body?.customer_name, 160);
   let customerEmail = clean(body?.customer_email, 200).toLowerCase();
@@ -91,15 +91,7 @@ export async function POST(request: NextRequest) {
   if (!priorities.has(priority)) return supportJson({ success: false, message: "Select a valid priority." }, 400);
   if (!channels.has(sourceChannel)) return supportJson({ success: false, message: "Select a valid contact channel." }, 400);
 
-  if (customerUserId) {
-    const { data: profile, error } = await adminClient.from("profiles")
-      .select("id,full_name,email,phone").eq("id", customerUserId).maybeSingle();
-    if (error || !profile) return supportJson({ success: false, message: "The selected MKH customer account could not be found." }, 404);
-    customerName ||= String(profile.full_name ?? "");
-    customerEmail ||= String(profile.email ?? "").toLowerCase();
-    customerPhone ||= String(profile.phone ?? "");
-  }
-
+  let customerProfile: any = null;
   if (orderId) {
     const { data: order, error } = await adminClient.from("orders")
       .select("id,user_id").eq("id", orderId).maybeSingle();
@@ -107,6 +99,21 @@ export async function POST(request: NextRequest) {
     if (customerUserId && order.user_id !== customerUserId) {
       return supportJson({ success: false, message: "The order does not belong to the selected customer account." }, 400);
     }
+    if (!customerUserId) customerUserId = order.user_id;
+    if (!customerUserId) return supportJson({ success: false, message: "The selected order has no linked customer account." }, 400);
+  }
+
+  if (customerUserId) {
+    const { data: profile, error } = await adminClient.from("profiles")
+      .select("id,role,full_name,email,phone").eq("id", customerUserId).maybeSingle();
+    if (error || !profile) return supportJson({ success: false, message: "The selected MKH customer account could not be found." }, 404);
+    if (String(profile.role ?? "").trim().toLowerCase() !== "customer") {
+      return supportJson({ success: false, message: "The linked MKH account is not a customer account." }, 400);
+    }
+    customerProfile = profile;
+    customerName ||= String(profile.full_name ?? "");
+    customerEmail ||= String(profile.email ?? "").toLowerCase();
+    customerPhone ||= String(profile.phone ?? "");
   }
 
   if (customerName.length < 2 || (!customerEmail && !customerPhone)) {
