@@ -151,13 +151,36 @@ if (
           return;
         }
 
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
           .from("profiles")
-          .select("full_name")
+          .select("full_name, role, status, vendor_id")
           .eq("id", session.user.id)
           .maybeSingle();
 
-        setCustomerName(profile?.full_name || "");
+        if (profileError || !profile) {
+          await supabase.auth.signOut();
+          router.replace("/login?account=profile-required");
+          return;
+        }
+
+        const role = String(profile.role ?? "").trim().toLowerCase();
+        const accountStatus = String(profile.status ?? "").trim().toLowerCase();
+        if (accountStatus !== "active") {
+          await supabase.auth.signOut();
+          router.replace("/login?account=inactive");
+          return;
+        }
+
+        if (role !== "customer") {
+          if (role === "rider_applicant") router.replace("/rider/onboarding");
+          else if (role === "rider") router.replace("/rider-dashboard");
+          else if (role === "vendor_applicant") router.replace("/vendor-onboarding");
+          else if (role === "vendor" || profile.vendor_id) router.replace("/vendor-dashboard-v2");
+          else router.replace("/login?account=no-customer-access");
+          return;
+        }
+
+        setCustomerName(profile.full_name || "");
 
         const [
           { data: vendorData, error: vendorError },
