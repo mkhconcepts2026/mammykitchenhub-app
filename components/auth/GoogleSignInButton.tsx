@@ -16,6 +16,7 @@ export default function GoogleSignInButton({
   className = "",
   onBeforeRedirect,
 }: Props) {
+  const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,7 +55,7 @@ export default function GoogleSignInButton({
       <button
         type="button"
         onClick={startGoogleSignIn}
-        disabled={busy}
+        disabled={busy || !googleAuthEnabled}
         className={
           "flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-bold text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 " +
           className
@@ -66,8 +67,11 @@ export default function GoogleSignInButton({
           <path fill="#FBBC05" d="M10.54 28.59A14.4 14.4 0 0 1 9.77 24c0-1.59.27-3.12.77-4.59l-7.98-6.19A23.93 23.93 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.98-6.19Z" transform="translate(0 0)" />
           <path fill="#34A853" d="M24 48c6.47 0 11.9-2.13 15.87-5.78l-7.75-6.02c-2.15 1.45-4.9 2.3-8.12 2.3-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
         </svg>
-        {busy ? "Connecting to Google..." : "Continue with Google"}
+        {busy ? "Connecting to Google..." : googleAuthEnabled ? "Continue with Google" : "Google sign-in setup pending"}
       </button>
+      {!googleAuthEnabled && (
+        <p className="mt-2 text-center text-xs text-slate-500">Google sign-in will become available after the MKH Google OAuth provider is configured.</p>
+      )}
       {error && (
         <p className="mt-2 text-sm text-red-600" role="alert">
           {error}
