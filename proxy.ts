@@ -30,5 +30,7 @@ export const config = {
     "/admin/:path*",
     "/hr/:path*",
     "/finance/:path*",
+    "/support/:path*",
+    "/marketing-growth/:path*",
   ],
 };
