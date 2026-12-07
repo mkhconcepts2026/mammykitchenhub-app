@@ -36,6 +36,8 @@ export const EMPLOYEE_ROLES = [
 
   "customer_support",
 
+  "marketing",
+
   "growth",
 
 ] as const;
