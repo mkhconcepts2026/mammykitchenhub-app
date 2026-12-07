@@ -22,13 +22,8 @@ export async function GET(request: NextRequest) {
   const query = clean(params.get("q"), 100).toLowerCase();
   const mine = params.get("mine") === "true";
 
-  let dbQuery = adminClient.from("customer_support_tickets").select("*")
+  const { data, error } = await adminClient.from("customer_support_tickets").select("*")
     .order("updated_at", { ascending: false }).limit(300);
-  if (status && status !== "all") dbQuery = dbQuery.eq("status", status);
-  if (priority && priority !== "all") dbQuery = dbQuery.eq("priority", priority);
-  if (mine) dbQuery = dbQuery.eq("assigned_to", result.access.user.id);
-
-  const { data, error } = await dbQuery;
   if (error) {
     console.error("Customer Support ticket load failed:", error.message);
     return supportJson({ success: false, message: "Unable to load Customer Support cases." }, 500);
@@ -41,12 +36,16 @@ export async function GET(request: NextRequest) {
     : { data: [] };
   const agentMap = new Map((agents ?? []).map(agent => [agent.id, agent.full_name || agent.email || "Assigned agent"]));
 
-  const filtered = query
-    ? tickets.filter(ticket => [
-        String(ticket.ticket_number), ticket.customer_name, ticket.customer_email,
-        ticket.customer_phone, ticket.subject, ticket.description,
-      ].some(value => String(value ?? "").toLowerCase().includes(query)))
-    : tickets;
+  const filtered = tickets.filter(ticket => {
+    if (status && status !== "all" && ticket.status !== status) return false;
+    if (priority && priority !== "all" && ticket.priority !== priority) return false;
+    if (mine && ticket.assigned_to !== result.access.user.id) return false;
+    if (query && ![
+      String(ticket.ticket_number), ticket.customer_name, ticket.customer_email,
+      ticket.customer_phone, ticket.subject, ticket.description,
+    ].some(value => String(value ?? "").toLowerCase().includes(query))) return false;
+    return true;
+  });
 
   const today = new Date();
   today.setHours(0,0,0,0);
@@ -65,6 +64,7 @@ export async function GET(request: NextRequest) {
     })),
     summary,
     total_loaded: tickets.length,
+    agent: { id: result.access.user.id, name: result.access.fullName, role: result.access.role },
   });
 }
 
