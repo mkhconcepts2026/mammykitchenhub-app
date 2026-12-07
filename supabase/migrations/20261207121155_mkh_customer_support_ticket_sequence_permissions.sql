@@ -1,0 +1,1 @@
+grant usage, select on sequence public.customer_support_tickets_ticket_number_seq to service_role;

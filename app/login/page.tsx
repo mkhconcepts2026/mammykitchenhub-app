@@ -139,15 +139,20 @@ const [showPassword,
         return;
       }
 
-     if (profile?.must_change_password) {
+      // Rider applicants are verified account holders, not active riders.
+      // Take them straight to the application instead of dashboard role resolution.
+      const profileRole = String(profile?.role ?? "").trim().toLowerCase();
+      if (profileRole === "rider_applicant") {
+        await delay(300);
+        router.replace("/rider/onboarding");
+        return;
+      }
 
-  await delay(700);
-
-  router.push("/change-password");
-
-  return;
-
-}
+      if (profile?.must_change_password) {
+        await delay(700);
+        router.push("/change-password");
+        return;
+      }
 
 const { data: effectiveRole, error: effectiveRoleError } =
   await (supabase as any).rpc("current_effective_app_role");
@@ -237,13 +242,13 @@ switch (role) {
   case "SUPPORT":
 
   await delay(700);
-    router.push("/admin-dashboard");
+    router.push("/support");
     break;
 
   case "GROWTH":
 
   await delay(700);
-    router.push("/admin-dashboard");
+    router.push("/marketing-growth");
     break;
 
   case "NONE":

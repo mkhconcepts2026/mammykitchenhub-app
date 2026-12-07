@@ -135,8 +135,8 @@ const systemRoleRoutes: Record<string, string> = {
   OPERATIONS: "/admin-dashboard",
   EXECUTIVE: "/admin-dashboard",
   DIVISION: "/admin-dashboard",
-  SUPPORT: "/admin-dashboard",
-  GROWTH: "/admin-dashboard",
+  SUPPORT: "/support",
+  GROWTH: "/marketing-growth",
 };
 
 const route =

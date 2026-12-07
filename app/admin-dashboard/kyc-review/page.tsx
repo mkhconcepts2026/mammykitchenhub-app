@@ -17,9 +17,20 @@ type KycApplication = {
   documentAvailability: {
     cac: boolean;
     nationalId: boolean;
+    onlineNin?: boolean;
     selfie: boolean;
     kitchenPhoto: boolean;
   };
+  identityVerification?: {
+    provider: string;
+    environment: "sandbox" | "live";
+    status: string;
+    allValidationPassed: boolean;
+    consentRecorded: boolean;
+    subjectType: "owner" | "authorized_representative";
+    subjectFullName: string;
+    verifiedAt: string | null;
+  } | null;
 };
 
 type KycDocument = {
@@ -28,7 +39,6 @@ type KycDocument = {
   available: boolean;
   url: string | null;
 };
-
 type QueueResult = { success: boolean; applications?: KycApplication[]; message?: string };
 
 const supabase = createClient();
@@ -49,9 +59,7 @@ export default function AdminKycReviewPage() {
     setError("");
     const response = await fetch("/api/admin/vendor-kyc/queue", { cache: "no-store" });
     const result = (await response.json()) as QueueResult;
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || "Unable to load KYC review queue.");
-    }
+    if (!response.ok || !result.success) throw new Error(result.message || "Unable to load KYC review queue.");
     setApplications(result.applications || []);
   }, []);
 
@@ -60,16 +68,13 @@ export default function AdminKycReviewPage() {
     async function initialize() {
       try {
         const { data: { user } } = await supabase.auth.getUser();
-        if (!user) {
-          router.replace("/login");
-          return;
-        }
-        const { data: effectiveRole, error: roleError } = await (supabase as any).rpc("current_effective_app_role");
+        if (!user) { router.replace("/login"); return; }
+        const roleRpcClient = supabase as unknown as {
+          rpc: (functionName: "current_effective_app_role") => Promise<{ data: unknown; error: unknown }>;
+        };
+        const { data: effectiveRole, error: roleError } = await roleRpcClient.rpc("current_effective_app_role");
         const role = String(effectiveRole ?? "").toUpperCase();
-        if (roleError || !["ADMIN", "COO"].includes(role)) {
-          router.replace("/login");
-          return;
-        }
+        if (roleError || !["ADMIN", "COO"].includes(role)) { router.replace("/login"); return; }
         await loadQueue();
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "Unable to open KYC review.");
@@ -94,6 +99,9 @@ export default function AdminKycReviewPage() {
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "Unable to open documents.");
       setDocuments(result.documents || []);
+      if (result.identityVerification) {
+        setSelected((current) => current ? { ...current, identityVerification: result.identityVerification } : current);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to open documents.");
     } finally {
@@ -103,6 +111,10 @@ export default function AdminKycReviewPage() {
 
   async function recordDecision(decision: "approved" | "rejected") {
     if (!selected || savingDecision) return;
+    if (decision === "approved" && selected.identityVerification?.environment === "sandbox") {
+      setError("A sandbox NIN result is for testing only. It cannot approve a real applicant.");
+      return;
+    }
     const verb = decision === "approved" ? "approve" : "reject";
     if (!window.confirm(`Confirm KYC ${verb} for ${selected.displayName}? This will not approve or reject the vendor business application.`)) return;
     setSavingDecision(true);
@@ -135,7 +147,7 @@ export default function AdminKycReviewPage() {
           <div>
             <p className="text-sm font-semibold uppercase tracking-wider text-orange-600">Mammy Kitchen Hub · Admin</p>
             <h1 className="mt-1 text-3xl font-bold">Vendor KYC Review</h1>
-            <p className="mt-2 max-w-2xl text-sm text-slate-600">Review identity and business documents before recording a KYC decision. This review does not change the vendor's business approval status.</p>
+            <p className="mt-2 max-w-2xl text-sm text-slate-600">Review identity and business evidence before recording a KYC decision. This review does not change the vendor&apos;s business approval status.</p>
           </div>
           <button onClick={() => router.push("/admin-dashboard")} className="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold hover:bg-slate-100">Back to Admin Dashboard</button>
         </header>
@@ -148,7 +160,6 @@ export default function AdminKycReviewPage() {
             <h2 className="text-lg font-bold">Pending review</h2>
             <button disabled={loading} onClick={() => { setLoading(true); void loadQueue().catch((e) => setError(e instanceof Error ? e.message : "Refresh failed.")).finally(() => setLoading(false)); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50">Refresh</button>
           </div>
-
           {loading ? <p className="py-8 text-slate-500">Loading review queue…</p> : applications.length === 0 ? <p className="py-8 text-slate-500">No pending KYC reviews.</p> : (
             <div className="divide-y divide-slate-100">
               {applications.map((application) => (
@@ -159,10 +170,11 @@ export default function AdminKycReviewPage() {
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
                       <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">{application.kycStatus}</span>
                       <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{application.source === "application" ? "Onboarding application" : "Vendor KYC submission"}</span>
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{Object.values(application.documentAvailability).filter(Boolean).length} document(s) recorded</span>
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{Object.values(application.documentAvailability).filter(Boolean).length} evidence item(s) recorded</span>
+                      {application.identityVerification?.environment === "sandbox" && <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">Sandbox NIN — not approvable</span>}
                     </div>
                   </div>
-                  <button onClick={() => void openDocuments(application)} className="shrink-0 rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white hover:bg-slate-700">Review documents</button>
+                  <button onClick={() => void openDocuments(application)} className="shrink-0 rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white hover:bg-slate-700">Review evidence</button>
                 </article>
               ))}
             </div>
@@ -179,6 +191,23 @@ export default function AdminKycReviewPage() {
               </div>
               <button onClick={() => { setSelected(null); setDocuments([]); setNotes(""); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Close review</button>
             </div>
+
+            {selected.identityVerification && (
+              <div className="mt-5 rounded-xl border border-slate-200 p-4">
+                <h3 className="font-bold">Online NIN verification</h3>
+                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                  <div><dt className="text-slate-500">Verified person</dt><dd className="font-semibold">{selected.identityVerification.subjectFullName}</dd></div>
+                  <div><dt className="text-slate-500">Relationship</dt><dd className="font-semibold">{selected.identityVerification.subjectType === "owner" ? "Business owner" : "Authorised representative"}</dd></div>
+                  <div><dt className="text-slate-500">Provider / environment</dt><dd className="font-semibold">{selected.identityVerification.provider} · {selected.identityVerification.environment}</dd></div>
+                  <div><dt className="text-slate-500">Provider result</dt><dd className="font-semibold">{selected.identityVerification.status}</dd></div>
+                  <div><dt className="text-slate-500">All comparisons passed</dt><dd className="font-semibold">{selected.identityVerification.allValidationPassed ? "Yes" : "No"}</dd></div>
+                  <div><dt className="text-slate-500">Consent recorded</dt><dd className="font-semibold">{selected.identityVerification.consentRecorded ? "Yes" : "No"}</dd></div>
+                </dl>
+                {selected.identityVerification.environment === "sandbox" && (
+                  <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This is synthetic sandbox evidence only. It must not be used to approve a real vendor or satisfy live NIN onboarding.</p>
+                )}
+              </div>
+            )}
 
             <div className="mt-5">
               <h3 className="font-bold">Submitted documents</h3>
@@ -201,8 +230,8 @@ export default function AdminKycReviewPage() {
             <textarea id="kyc-review-notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} rows={3} placeholder="Record the reason for rejection or any review observations…" className="mt-2 w-full rounded-xl border border-slate-300 p-3 outline-none focus:border-orange-500" />
             <p className="mt-2 text-xs text-slate-500">Approving KYC records only the verification decision. It does not activate a vendor or change a separate business application decision.</p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <button disabled={savingDecision || loadingDocuments} onClick={() => void recordDecision("approved")} className="rounded-xl bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800 disabled:opacity-50">Approve KYC</button>
-              <button disabled={savingDecision || loadingDocuments} onClick={() => void recordDecision("rejected")} className="rounded-xl bg-red-600 px-5 py-3 font-semibold text-white hover:bg-red-700 disabled:opacity-50">Reject KYC</button>
+              <button disabled={savingDecision || loadingDocuments || selected.identityVerification?.environment === "sandbox"} onClick={() => void recordDecision("approved")} className="rounded-xl bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">Approve KYC</button>
+              <button disabled={savingDecision || loadingDocuments} onClick={() => void recordDecision("rejected")} className="rounded-xl bg-red-600 px-5 py-3 font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">Reject KYC</button>
             </div>
           </section>
         )}

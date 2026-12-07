@@ -5,7 +5,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import VendorCommissionSettings from "@/components/admin/VendorCommissionSettings";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
@@ -69,6 +69,11 @@ const [applications, setApplications] =
 
 const [selectedApplication, setSelectedApplication] =
   useState<any>(null);
+const [applicationTerritories, setApplicationTerritories] = useState<any[]>([]);
+const [applicationZones, setApplicationZones] = useState<any[]>([]);
+const [applicationTerritoryId, setApplicationTerritoryId] = useState("");
+const [applicationZoneId, setApplicationZoneId] = useState("");
+const [savingApplicationZone, setSavingApplicationZone] = useState(false);
 
 const [selectedVendor, setSelectedVendor] =
   useState<any>(null);
@@ -576,100 +581,334 @@ const [stats, setStats] = useState({
   platformRevenue: 0,
   deliveryRevenue: 0
 });
-  
-  
-  const approveVendor = async (app: any) => {
 
-  // KYC is a required gate. Read current database state, not possibly stale React state.
-  const { data: latestKyc, error: kycCheckError } = await supabase
-    .from("vendor_applications")
-    .select("kyc_status,vendor_type,cac_url,id_url,selfie_url,kitchen_photo_url")
-    .eq("id", app.id)
-    .maybeSingle();
 
-  if (kycCheckError || !latestKyc) {
-    console.error("Unable to verify KYC before vendor approval:", kycCheckError);
-    alert("Unable to verify KYC status. The vendor was not approved. Please retry.");
-    return;
-  }
+  const loadApplicationZones = async (territoryId: string, preserveZoneId = "") => {
+    setApplicationTerritoryId(territoryId);
+    setApplicationZoneId("");
+    setApplicationZones([]);
+    if (!territoryId) return;
+    const { data, error } = await supabase
+      .from("zones")
+      .select("id, name, code, territory_id, is_active")
+      .eq("territory_id", territoryId)
+      .eq("is_active", true)
+      .order("name");
+    if (error) {
+      console.error("Pending application Zones load error:", error);
+      alert("Unable to load active Zones for this Territory.");
+      setApplicationZoneId("");
+      return;
+    }
+    const activeZones = data || [];
+    setApplicationZones(activeZones);
+    setApplicationZoneId(preserveZoneId && activeZones.some((zone: any) => zone.id === preserveZoneId)
+      ? preserveZoneId
+      : "");
+  };
 
-  if (!["approved", "verified"].includes(String(latestKyc.kyc_status ?? "").trim().toLowerCase())) {
-    alert("KYC must be reviewed and approved before this vendor application can be approved. Open Admin KYC Review at /admin-dashboard/kyc-review first.");
-    return;
-  }
+  const openApplicationReview = async (app: any) => {
+    setSelectedApplication(app);
+    setApplicationTerritoryId("");
+    setApplicationZoneId("");
+    setApplicationZones([]);
+    const { data: activeTerritories, error } = await supabase
+      .from("territories")
+      .select("id, name, is_active")
+      .eq("is_active", true)
+      .order("name");
+    if (error) {
+      console.error("Pending application Territories load error:", error);
+      alert("Unable to load active Territories. The application remains pending.");
+      return;
+    }
+    const activeTerritoryRows = activeTerritories || [];
+    setApplicationTerritories(activeTerritoryRows);
+    const territoryId = String(app.assigned_territory_id || "");
+    const zoneId = String(app.assigned_zone_id || "");
+    if (territoryId && activeTerritoryRows.some((territory: any) => territory.id === territoryId)) {
+      await loadApplicationZones(territoryId, zoneId);
+    }
+  };
 
-  const needsCac = /kitchen|restaurant/i.test(String(latestKyc.vendor_type ?? ""));
-  if (!latestKyc.id_url || !latestKyc.selfie_url || (needsCac && !latestKyc.cac_url)) {
-    alert(needsCac
-      ? "Vendor KYC is missing a required CAC, National ID, or selfie reference. The vendor was not approved."
-      : "Vendor KYC is missing the required National ID or selfie reference. The vendor was not approved.");
-    return;
-  }
+  const saveApplicationZone = async () => {
+    if (!selectedApplication?.id || !applicationTerritoryId || !applicationZoneId) {
+      alert("Select both an active Territory and an active Zone before saving.");
+      return false;
+    }
+    setSavingApplicationZone(true);
+    try {
+      const response = await fetch("/api/admin/vendor-applications/assign-zone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          application_id: selectedApplication.id,
+          territory_id: applicationTerritoryId,
+          zone_id: applicationZoneId,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.success !== true) {
+        alert(result?.message || "Territory and Zone assignment could not be saved.");
+        return false;
+      }
+      setSelectedApplication((current: any) => current && current.id === selectedApplication.id
+        ? { ...current, assigned_territory_id: applicationTerritoryId, assigned_zone_id: applicationZoneId }
+        : current);
+      setApplications((current) => current.map((item: any) => item.id === selectedApplication.id
+        ? { ...item, assigned_territory_id: applicationTerritoryId, assigned_zone_id: applicationZoneId }
+        : item));
+      alert("Territory and Zone assignment saved. The application can now proceed to final approval after all other checks pass.");
+      return true;
+    } catch (error) {
+      console.error("Pending application allocation save error:", error);
+      alert("Territory and Zone assignment could not be saved. Please retry.");
+      return false;
+    } finally {
+      setSavingApplicationZone(false);
+    }
+  };
 
-  const { error: vendorError } =
-    await supabase
-      .from("vendors")
-      .insert([
-        {
-          name: app.kitchen_name,
-          slug: app.kitchen_name
-            .toLowerCase()
-            .replaceAll(" ", "-"),
-          cuisine: app.vendor_type,
-          email: app.email,
-          phone: app.phone,
-          vendor_type: app.vendor_type,
-                   owner_name: app.owner_name,
-          image: latestKyc.kitchen_photo_url || null,
-          status: "active"
-        }
-      ]);
+const loadDashboardStats = useCallback(async () => {
 
-  if (vendorError) {
-    return;
-  }
-
-  const {
-    data: updateData,
-    error: updateError
-  } =
+  const { count: applications } =
     await supabase
       .from("vendor_applications")
-      .update({
-        status: "approved"
+      .select("*", {
+        count: "exact",
+        head: true
+      });
+      const { count: pendingApplications } =
+  await supabase
+    .from("vendor_applications")
+    .select("*", {
+      count: "exact",
+      head: true
+    })
+    .eq("status", "pending");
+
+  const { count: vendors } =
+    await supabase
+      .from("vendors")
+      .select("*", {
+        count: "exact",
+        head: true
+      });
+
+  const { count: riders } =
+    await supabase
+      .from("profiles")
+      .select("*", {
+        count: "exact",
+        head: true
       })
-      .eq("id", app.id)
-      .select();
+      .eq("role", "rider");
 
-  if (updateError) {
-    alert("Status update failed");
-    return;
-  }
+  const { count: orders } =
+    await supabase
+      .from("orders")
+      .select("*", {
+        count: "exact",
+        head: true
+      });
 
-  alert(
-    `${app.kitchen_name} approved successfully`
+      const {
+  data: revenueOrders
+} =
+await supabase
+  .from("orders")
+  .select(`
+    mkh_amount,
+    platform_fee
+  `)
+  .eq(
+    "status",
+    "delivered"
   );
 
-  loadDashboardStats();
-};
-  
-  const rejectVendor = async (
-  applicationId: string
-) => {
- 
-  const { error } = await supabase
-    .from("vendor_applications")
-    .update({
-      status: "rejected"
-    })
-    .eq("id", applicationId);
+const mkhRevenue =
+  (revenueOrders || [])
+    .reduce(
 
-  if (error) {
-    console.error(error);
-    return;
+      (sum, order) =>
+
+        sum +
+        Number(
+          order.mkh_amount || 0
+        ),
+
+      0
+
+    );
+
+const platformRevenue =
+  (revenueOrders || [])
+    .reduce(
+
+      (sum, order) =>
+
+        sum +
+        Number(
+          order.platform_fee || 0
+        ),
+
+      0
+
+    );
+
+const deliveryRevenue =
+  mkhRevenue -
+  platformRevenue;
+
+ setStats({
+  applications: applications || 0,
+  pending: pendingApplications || 0,
+  vendors: vendors || 0,
+  riders: riders || 0,
+  orders: orders || 0,
+  mkhRevenue: mkhRevenue || 0,
+  platformRevenue: platformRevenue || 0,
+  deliveryRevenue: deliveryRevenue || 0
+});
+
+const {
+  data: applicationData,
+  error
+} = await supabase
+  .from("vendor_applications")
+  .select("*");
+
+if (error) {
+  console.error(error);
+}
+
+setApplications(
+  applicationData || []
+);
+const {
+  data: ridersData
+} = await supabase
+  .from("profiles")
+  .select("*")
+  .eq("role", "rider");
+
+setRiders(ridersData || []);
+
+const {
+  data: ordersData,
+  error: ordersError
+} = await supabase
+  .from("orders")
+  .select(`
+    *,
+    profiles:user_id (
+      full_name,
+      email
+    ),
+    vendors:vendor_id (
+      name
+    )
+  `)
+  .order("created_at", {
+    ascending: false
+  });
+
+if (ordersError) {
+  console.error(
+    "Orders Load Error:",
+    ordersError
+  );
+}
+
+if (ordersData) {
+
+  const ordersWithItems =
+    await Promise.all(
+
+      ordersData.map(
+        async (order) => {
+
+         const {
+  data: items,
+  error: itemsError
+} = await supabase
+  .from("order_items")
+  .select("*")
+  .eq(
+    "order_id",
+    order.id
+  );
+
+          return {
+            ...order,
+            order_items:
+              items || []
+          };
+
+        }
+      )
+
+    );
+
+  setOrders(
+    ordersWithItems
+  );
+}
+
+}, []);
+
+  const approveVendor = async (app: any): Promise<boolean> => {
+    if (!app?.assigned_territory_id || !app?.assigned_zone_id ||
+        app.assigned_territory_id !== applicationTerritoryId || app.assigned_zone_id !== applicationZoneId) {
+      alert("Save the pending vendor's Territory and Zone assignment before approval.");
+      return false;
+    }
+    try {
+      const response = await fetch("/api/admin/vendor-applications/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ application_id: app.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.success !== true || !result?.vendor_id) {
+        alert(result?.message || "Vendor approval could not be completed. The application remains pending.");
+        return false;
+      }
+      setApplications((current) => current.map((item: any) => item.id === app.id ? { ...item, status: "approved", approved_vendor_id: result.vendor_id } : item));
+      alert(`${app.kitchen_name} approved successfully and assigned to its Territory and Zone.`);
+      await loadDashboardStats();
+      return true;
+    } catch (error) {
+      console.error("Vendor approval request failed:", error);
+      alert("Vendor approval could not be completed. The application remains pending.");
+      return false;
+    }
+  };
+const rejectVendor = async (applicationId: string): Promise<boolean> => {
+  try {
+    const response = await fetch("/api/admin/vendor-applications/reject", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ application_id: applicationId }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success !== true) {
+      alert(result?.message || "The vendor application could not be rejected.");
+      return false;
+    }
+    setApplications((current) => current.map((item) => item.id === applicationId
+      ? { ...item, status: "rejected", onboarding_status: "rejected" }
+      : item));
+    await loadDashboardStats();
+    return true;
+  } catch (error) {
+    console.error("Vendor application rejection request failed:", error);
+    alert("The vendor application could not be rejected. Please retry.");
+    return false;
   }
-
-  loadDashboardStats();
 };
 
 const openVendorDetails = async (vendorApplication: any) => {
@@ -823,53 +1062,33 @@ const saveVendorZone = async () => {
     alert("Vendor record not found.");
     return;
   }
-
   if (!selectedTerritoryId || !selectedZoneId) {
     alert("Please select a Territory and Zone.");
     return;
   }
 
   setLoadingZoneAssignment(true);
-
   try {
-    // Verify the selected Zone belongs to the selected Territory
-    const { data: zone, error: zoneError } = await supabase
-      .from("zones")
-      .select("id, territory_id, is_active")
-      .eq("id", selectedZoneId)
-      .eq("territory_id", selectedTerritoryId)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (zoneError) throw zoneError;
-
-    if (!zone) {
-      alert("Invalid or inactive Zone selected.");
+    const response = await fetch("/api/admin/vendors/assign-zone", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        vendor_id: selectedVendor.vendor_id,
+        territory_id: selectedTerritoryId,
+        zone_id: selectedZoneId,
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success !== true) {
+      alert(result?.message || "Vendor Zone assignment could not be saved.");
       return;
     }
 
-    // Deactivate existing active Vendor → Zone assignment
-    if (currentVendorZone?.id) {
-      const { error: deactivateError } = await supabase
-        .from("zone_vendors")
-        .update({
-          status: "inactive",
-          unassigned_at: new Date().toISOString(),
-        })
-        .eq("id", currentVendorZone.id);
-
-      if (deactivateError) throw deactivateError;
-    }
-
-    // Create the new active assignment
-    const { data: newAssignment, error: insertError } = await supabase
+    // Refresh through the existing read policy; all writes now happen in one
+    // Admin-authorized database transaction on the server.
+    const { data: assignment, error: assignmentError } = await supabase
       .from("zone_vendors")
-      .insert({
-        vendor_id: selectedVendor.vendor_id,
-        zone_id: selectedZoneId,
-        status: "active",
-        assigned_at: new Date().toISOString(),
-      })
       .select(`
         id,
         vendor_id,
@@ -886,14 +1105,15 @@ const saveVendorZone = async () => {
           )
         )
       `)
-      .single();
+      .eq("vendor_id", selectedVendor.vendor_id)
+      .eq("status", "active")
+      .is("unassigned_at", null)
+      .maybeSingle();
+    if (assignmentError) throw assignmentError;
 
-    if (insertError) throw insertError;
-
-    setCurrentVendorZone(newAssignment);
+    setCurrentVendorZone(assignment || null);
     setShowAssignZone(false);
-
-    alert("Vendor Zone assignment saved successfully.");
+    alert(result.message || "Vendor Zone assignment saved successfully.");
   } catch (error: any) {
     console.error("saveVendorZone error:", error);
     alert(error?.message || "Failed to save Vendor Zone assignment.");
@@ -981,7 +1201,7 @@ const openRiderDetails = async (rider: any) => {
   }
 };
 
- 
+
 const assignRider = async () => {
   if (!selectedOrder?.id) {
     alert("Select an order first.");
@@ -1050,195 +1270,7 @@ useEffect(() => {
   loadTerritories();
   loadManagedZones();
 
-}, []);
-
-const loadDashboardStats = async () => {
-
-  const { count: applications } =
-    await supabase
-      .from("vendor_applications")
-      .select("*", {
-        count: "exact",
-        head: true
-      });
-      const { count: pendingApplications } =
-  await supabase
-    .from("vendor_applications")
-    .select("*", {
-      count: "exact",
-      head: true
-    })
-    .eq("status", "pending");
-
-  const { count: vendors } =
-    await supabase
-      .from("vendors")
-      .select("*", {
-        count: "exact",
-        head: true
-      });
-
-  const { count: riders } =
-    await supabase
-      .from("profiles")
-      .select("*", {
-        count: "exact",
-        head: true
-      })
-      .eq("role", "rider");
-
-  const { count: orders } =
-    await supabase
-      .from("orders")
-      .select("*", {
-        count: "exact",
-        head: true      
-      });
-
-      const {
-  data: revenueOrders
-} =
-await supabase
-  .from("orders")
-  .select(`
-    mkh_amount,
-    platform_fee
-  `)
-  .eq(
-    "status",
-    "delivered"
-  );
-
-const mkhRevenue =
-  (revenueOrders || [])
-    .reduce(
-
-      (sum, order) =>
-
-        sum +
-        Number(
-          order.mkh_amount || 0
-        ),
-
-      0
-
-    );
-
-const platformRevenue =
-  (revenueOrders || [])
-    .reduce(
-
-      (sum, order) =>
-
-        sum +
-        Number(
-          order.platform_fee || 0
-        ),
-
-      0
-
-    );
-
-const deliveryRevenue =
-  mkhRevenue -
-  platformRevenue;
-
- setStats({
-  applications: applications || 0,
-  pending: pendingApplications || 0,
-  vendors: vendors || 0,
-  riders: riders || 0,
-  orders: orders || 0,
-  mkhRevenue: mkhRevenue || 0,
-  platformRevenue: platformRevenue || 0,
-  deliveryRevenue: deliveryRevenue || 0
-});
-
-const {
-  data: applicationData,
-  error
-} = await supabase
-  .from("vendor_applications")
-  .select("*");
-
-if (error) {
-  console.error(error);
-}
-
-setApplications(
-  applicationData || []
-);
-const {
-  data: ridersData
-} = await supabase
-  .from("profiles")
-  .select("*")
-  .eq("role", "rider");
-
-setRiders(ridersData || []);
-
-const {
-  data: ordersData,
-  error: ordersError
-} = await supabase
-  .from("orders")
-  .select(`
-    *,
-    profiles:user_id (
-      full_name,
-      email
-    ),
-    vendors:vendor_id (
-      name
-    )
-  `)
-  .order("created_at", {
-    ascending: false
-  });
-
-if (ordersError) {
-  console.error(
-    "Orders Load Error:",
-    ordersError
-  );
-}
-
-if (ordersData) {
-
-  const ordersWithItems =
-    await Promise.all(
-
-      ordersData.map(
-        async (order) => {
-
-         const {
-  data: items,
-  error: itemsError
-} = await supabase
-  .from("order_items")
-  .select("*")
-  .eq(
-    "order_id",
-    order.id
-  );
-
-          return {
-            ...order,
-            order_items:
-              items || []
-          };
-
-        }
-      )
-
-    );
-
-  setOrders(
-    ordersWithItems
-  );
-}
- 
-};
+}, [loadDashboardStats]);
 
   const normalizedRiderSearch = riderSearch.trim().toLocaleLowerCase();
   const filteredRiders = riders.filter((rider: any) =>
@@ -2298,9 +2330,7 @@ if (ordersData) {
   {app.status === "pending" && (
 
     <button
-      onClick={() =>
-        setSelectedApplication(app)
-      }
+      onClick={() => void openApplicationReview(app)}
       className="
         bg-orange-500
         text-white
@@ -3095,6 +3125,59 @@ if (ordersData) {
                 </p>
               </div>
 
+              <div className="rounded-2xl border border-orange-200 bg-orange-50/60 p-5">
+                <div className="mb-4">
+                  <p className="font-bold text-slate-900">Admin Territory &amp; Zone Assignment</p>
+                  <p className="mt-1 text-sm text-slate-600">This assignment is required before the vendor can be approved or activated.</p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-2 block text-sm font-semibold text-slate-700">Territory</span>
+                    <select
+                      value={applicationTerritoryId}
+                      onChange={(event) => void loadApplicationZones(event.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm"
+                    >
+                      <option value="">Select Territory</option>
+                      {applicationTerritories.map((territory: any) => (
+                        <option key={territory.id} value={territory.id}>{territory.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-2 block text-sm font-semibold text-slate-700">Zone</span>
+                    <select
+                      value={applicationZoneId}
+                      onChange={(event) => setApplicationZoneId(event.target.value)}
+                      disabled={!applicationTerritoryId}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm disabled:bg-slate-100"
+                    >
+                      <option value="">{applicationTerritoryId ? "Select Zone" : "Select Territory first"}</option>
+                      {applicationZones.map((zone: any) => (
+                        <option key={zone.id} value={zone.id}>{zone.name}{zone.code ? ` (${zone.code})` : ""}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-slate-600">
+                    {selectedApplication.assigned_territory_id === applicationTerritoryId &&
+                     selectedApplication.assigned_zone_id === applicationZoneId && applicationTerritoryId
+                      ? "Assignment saved for this pending application."
+                      : "Save the assignment before using Approve Application."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void saveApplicationZone()}
+                    disabled={!applicationTerritoryId || !applicationZoneId || savingApplicationZone ||
+                      (selectedApplication.assigned_territory_id === applicationTerritoryId && selectedApplication.assigned_zone_id === applicationZoneId)}
+                    className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {savingApplicationZone ? "Saving Assignment..." : "Save Territory & Zone"}
+                  </button>
+                </div>
+              </div>
+
             </div>
 
           <div className="mt-8 grid gap-3 sm:grid-cols-4">
@@ -3108,18 +3191,20 @@ if (ordersData) {
 
             <button
               onClick={async () => {
-                await approveVendor(selectedApplication);
-                setSelectedApplication(null);
+                const approved = await approveVendor(selectedApplication);
+                if (approved) setSelectedApplication(null);
               }}
-              className="rounded-xl bg-orange-500 px-4 py-3 font-semibold text-white transition hover:bg-orange-600"
+              disabled={!selectedApplication.assigned_territory_id || !selectedApplication.assigned_zone_id ||
+                selectedApplication.assigned_territory_id !== applicationTerritoryId || selectedApplication.assigned_zone_id !== applicationZoneId}
+              className="rounded-xl bg-orange-500 px-4 py-3 font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Approve Application
             </button>
 
             <button
               onClick={async () => {
-                await rejectVendor(selectedApplication.id);
-                setSelectedApplication(null);
+                const rejected = await rejectVendor(selectedApplication.id);
+                if (rejected) setSelectedApplication(null);
               }}
               className="rounded-xl bg-red-500 px-4 py-3 font-semibold text-white transition hover:bg-red-600"
             >
