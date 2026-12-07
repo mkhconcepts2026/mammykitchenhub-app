@@ -242,13 +242,13 @@ switch (role) {
   case "SUPPORT":
 
   await delay(700);
-    router.push("/admin-dashboard");
+    router.push("/support");
     break;
 
   case "GROWTH":
 
   await delay(700);
-    router.push("/admin-dashboard");
+    router.push("/marketing-growth");
     break;
 
   case "NONE":
