@@ -8,7 +8,7 @@ type GoogleSignInFlow = "rider" | "vendor" | "auto";
 type Props = {
   flow: GoogleSignInFlow;
   className?: string;
-  onBeforeRedirect?: () => void;
+  onBeforeRedirect?: () => void | boolean;
 };
 
 export default function GoogleSignInButton({
@@ -26,7 +26,11 @@ export default function GoogleSignInButton({
     setError("");
 
     try {
-      onBeforeRedirect?.();
+      const shouldContinue = onBeforeRedirect?.();
+      if (shouldContinue === false) {
+        setBusy(false);
+        return;
+      }
       const supabase = createClient();
       const callback = new URL("/auth/callback", window.location.origin);
       callback.searchParams.set("flow", flow);
