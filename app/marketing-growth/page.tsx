@@ -226,8 +226,14 @@ export default function MarketingGrowthDashboard(){
      impressions:Number(metricsForm.impressions),clicks:Number(metricsForm.clicks),
      installs:Number(metricsForm.installs),redemptions:Number(metricsForm.redemptions),
      attributed_orders:Number(metricsForm.attributed_orders),
+     leads:Number(metricsForm.leads),new_customers:Number(metricsForm.new_customers),
+     vendor_leads:Number(metricsForm.vendor_leads),vendor_signups:Number(metricsForm.vendor_signups),
+     rider_leads:Number(metricsForm.rider_leads),rider_signups:Number(metricsForm.rider_signups),
+     referral_signups:Number(metricsForm.referral_signups),loyalty_redemptions:Number(metricsForm.loyalty_redemptions),
+     delivery_credits_redeemed:Number(metricsForm.delivery_credits_redeemed),
      attributed_order_value:Number(metricsForm.attributed_order_value),
      actual_spend:Number(metricsForm.actual_spend),
+     attributed_contribution_margin:Number(metricsForm.attributed_contribution_margin),
     }),
    });
    const result=await response.json().catch(()=>({}));
@@ -279,6 +285,12 @@ export default function MarketingGrowthDashboard(){
  );
  const m=overview?.metrics;
  const globalMetrics=m?.campaignReporting;
+ const reportedSpend=Number(globalMetrics?.actualSpend??0);
+ const blendedCac=Number(globalMetrics?.newCustomers??0)>0?reportedSpend/Number(globalMetrics?.newCustomers):null;
+ const vendorCac=Number(globalMetrics?.vendorSignups??0)>0?reportedSpend/Number(globalMetrics?.vendorSignups):null;
+ const riderCac=Number(globalMetrics?.riderSignups??0)>0?reportedSpend/Number(globalMetrics?.riderSignups):null;
+ const roas=reportedSpend>0?Number(globalMetrics?.attributedOrderValue??0)/reportedSpend:null;
+ const contributionRoi=reportedSpend>0?((Number(globalMetrics?.attributedContributionMargin??0)-reportedSpend)/reportedSpend)*100:null;
 
  return(
   <main className="mkh-brand-font min-h-screen bg-[#F4F6FA] text-[#0F172A]">
@@ -402,6 +414,18 @@ export default function MarketingGrowthDashboard(){
       </div>
      </section>
 
+     <section className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <Metric title="Blended customer CAC" value={blendedCac===null?"—":money(blendedCac)} subtitle="Reported campaign spend ÷ new customers acquired" icon={<Users className="h-5 w-5"/>} tint="orange"/>
+      <Metric title="Vendor acquisition cost" value={vendorCac===null?"—":money(vendorCac)} subtitle="Reported spend ÷ vendor sign-ups (blended proxy)" icon={<ShoppingBag className="h-5 w-5"/>} tint="blue"/>
+      <Metric title="Rider acquisition cost" value={riderCac===null?"—":money(riderCac)} subtitle="Reported spend ÷ rider sign-ups (blended proxy)" icon={<Users className="h-5 w-5"/>} tint="green"/>
+      <Metric title="Return on ad spend" value={roas===null?"—":roas.toFixed(2)+"×"} subtitle="Attributed order value ÷ actual spend" icon={<TrendingUp className="h-5 w-5"/>} tint="purple"/>
+      <Metric title="Reported lead volume" value={count(globalMetrics?.leads??0)} subtitle="Manual or imported campaign reports" icon={<Target className="h-5 w-5"/>} tint="blue"/>
+      <Metric title="Referral sign-ups" value={count(globalMetrics?.referralSignups??0)} subtitle="Campaign-attributed referral sign-ups" icon={<Users className="h-5 w-5"/>} tint="green"/>
+      <Metric title="Delivery credits redeemed" value={count(globalMetrics?.deliveryCreditsRedeemed??0)} subtitle="Reported redemptions only" icon={<Gift className="h-5 w-5"/>} tint="orange"/>
+      <Metric title="Contribution ROI" value={contributionRoi===null?"—":contributionRoi.toFixed(1)+"%"} subtitle="(Attributed contribution margin − spend) ÷ spend" icon={<CircleDollarSign className="h-5 w-5"/>} tint="purple"/>
+     </section>
+     <p className="mb-6 text-[10px] leading-4 text-slate-400">These KPIs use reported values. CAC remains provisional until customer acquisition is attributed to each channel. Vendor and rider acquisition costs currently use total reported campaign spend as a blended proxy. Contribution ROI requires contribution-margin reporting; ROAS is not the same as profit.</p>
+
      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-100 p-4 sm:p-5">
        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
@@ -441,7 +465,7 @@ export default function MarketingGrowthDashboard(){
      <Field label="Target audience"><textarea rows={2} maxLength={500} value={campaignForm.target_audience} onChange={event=>setCampaignForm(old=>({...old,target_audience:event.target.value}))} placeholder="Describe the intended audience"/></Field>
      <Field label="Offer or creative notes"><textarea rows={2} maxLength={1200} value={campaignForm.offer_description} onChange={event=>setCampaignForm(old=>({...old,offer_description:event.target.value}))} placeholder="Record draft offer and important conditions"/></Field>
      <Field label="Campaign landing page URL"><input type="url" value={campaignForm.landing_url} onChange={event=>setCampaignForm(old=>({...old,landing_url:event.target.value}))} placeholder="https://…"/></Field>
-     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Saving a campaign plan does not publish an offer, change checkout prices, issue a gift card or credit a wallet. Those actions require a separate approved promotion and redemption workflow.</p>
+     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Saving a campaign plan does not publish an offer, change checkout prices, issue a gift card or credit a wallet. The first-100 customer offer remains a draft until its eligibility, expiry, single-use rules and checkout redemption workflow are approved and implemented.</p>
      <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={()=>setShowCreate(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Cancel</button><button type="submit" disabled={busy} className="rounded-xl bg-[#F97316] px-5 py-2.5 text-xs font-extrabold text-white disabled:opacity-50">{busy?"Saving…":"Save campaign plan"}</button></div>
     </form>
    </Modal>}
@@ -451,13 +475,14 @@ export default function MarketingGrowthDashboard(){
      <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Reporting date *"><input type="date" required value={metricsForm.metric_date} onChange={event=>setMetricsForm(old=>({...old,metric_date:event.target.value}))}/></Field>
       <Field label="Source"><select value={metricsForm.source} onChange={event=>setMetricsForm(old=>({...old,source:event.target.value}))}><option value="manual">Manual entry</option><option value="platform_report">Advertising platform report</option><option value="partner_report">Partner report</option><option value="imported">Imported report</option></select></Field>
-      {(["impressions","clicks","installs","redemptions","attributed_orders"] as const).map(key=><Field key={key} label={key.replaceAll("_"," ")}><input type="number" min="0" step="1" value={metricsForm[key]} onChange={event=>setMetricsForm(old=>({...old,[key]:event.target.value}))}/></Field>)}
+      {(["impressions","clicks","installs","redemptions","attributed_orders","leads","new_customers","vendor_leads","vendor_signups","rider_leads","rider_signups","referral_signups","loyalty_redemptions","delivery_credits_redeemed"] as const).map(key=><Field key={key} label={key.replaceAll("_"," ")}><input type="number" min="0" step="1" value={metricsForm[key]} onChange={event=>setMetricsForm(old=>({...old,[key]:event.target.value}))}/></Field>)}
       <Field label="Attributed order value (NGN)"><input type="number" min="0" step="0.01" value={metricsForm.attributed_order_value} onChange={event=>setMetricsForm(old=>({...old,attributed_order_value:event.target.value}))}/></Field>
       <Field label="Actual campaign spend (NGN)"><input type="number" min="0" step="0.01" value={metricsForm.actual_spend} onChange={event=>setMetricsForm(old=>({...old,actual_spend:event.target.value}))}/></Field>
+      <Field label="Attributed contribution margin (NGN)"><input type="number" min="0" step="0.01" value={metricsForm.attributed_contribution_margin} onChange={event=>setMetricsForm(old=>({...old,attributed_contribution_margin:event.target.value}))}/></Field>
       <Field label="Source reference (optional)"><input maxLength={200} value={metricsForm.source_reference} onChange={event=>setMetricsForm(old=>({...old,source_reference:event.target.value}))} placeholder="Report name, link or reference"/></Field>
      </div>
      <Field label="Reporting notes"><textarea rows={3} maxLength={1200} value={metricsForm.notes} onChange={event=>setMetricsForm(old=>({...old,notes:event.target.value}))} placeholder="Add context for the recorded figures"/></Field>
-     <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">Figures are stored with their source label. MKH is not yet connected to Meta, Google, email or WhatsApp campaign analytics from this screen.</p>
+     <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">Figures are stored with their source label. Registered profile links do not yet provide live Meta, TikTok, YouTube, X or LinkedIn analytics. Platform authorisation and API access are a separate connection step.</p>
      <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={()=>setShowMetrics(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Cancel</button><button type="submit" disabled={busy} className="rounded-xl bg-[#0F172A] px-5 py-2.5 text-xs font-extrabold text-white disabled:opacity-50">{busy?"Saving…":"Save report"}</button></div>
     </form>
    </Modal>}
