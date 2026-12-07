@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle, ArrowDown, ArrowUp, ArrowUpRight, Check, CheckCircle2,
@@ -111,6 +111,8 @@ export default function CustomerSupportDashboard() {
   const [agentId, setAgentId] = useState("");
   const [agentName, setAgentName] = useState("Customer Support");
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const selectedIdRef = useRef("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [mineOnly, setMineOnly] = useState(false);
@@ -134,14 +136,14 @@ export default function CustomerSupportDashboard() {
   const selected = detail?.ticket ?? visibleTickets.find(item => item.id === selectedId) ?? null;
   const canResolve = selected && !["resolved", "closed"].includes(selected.status);
 
-  const loadTickets = useCallback(async (keepSelection = true) => {
+  const loadTickets = useCallback(async (keepSelection = true, preferredId?: string) => {
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (priorityFilter !== "all") params.set("priority", priorityFilter);
-      if (search.trim()) params.set("q", search.trim());
+      if (appliedSearch.trim()) params.set("q", appliedSearch.trim());
       if (mineOnly) params.set("mine", "true");
       const response = await fetch(`/api/support/tickets?${params.toString()}`, { cache: "no-store" });
       const result = await response.json().catch(() => ({}));
@@ -154,7 +156,12 @@ export default function CustomerSupportDashboard() {
       const list = Array.isArray(result.tickets) ? result.tickets as Ticket[] : [];
       setTickets(list);
       setSummary(result.summary ?? { open: 0, urgent: 0, waiting: 0, resolvedToday: 0 });
-      const nextId = keepSelection && list.some(item => item.id === selectedId) ? selectedId : list[0]?.id ?? "";
+      const nextId = preferredId && list.some(item => item.id === preferredId)
+        ? preferredId
+        : keepSelection && list.some(item => item.id === selectedIdRef.current)
+          ? selectedIdRef.current
+          : list[0]?.id ?? "";
+      selectedIdRef.current = nextId;
       setSelectedId(nextId);
       if (nextId) await loadDetail(nextId);
       else setDetail(null);
@@ -165,7 +172,7 @@ export default function CustomerSupportDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, priorityFilter, search, mineOnly, selectedId, router]);
+  }, [statusFilter, priorityFilter, appliedSearch, mineOnly, router]);
 
   const loadDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
@@ -263,9 +270,9 @@ export default function CustomerSupportDashboard() {
       });
       setShowCreate(false);
       setNotice(`Case ${ticketNo(Number(result.ticket.ticket_number))} created successfully.`);
+      selectedIdRef.current = result.ticket.id;
       setSelectedId(result.ticket.id);
-      await loadTickets(false);
-      await loadDetail(result.ticket.id);
+      await loadTickets(false, result.ticket.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The new case could not be created.");
     } finally { setBusy(false); }
@@ -320,17 +327,17 @@ export default function CustomerSupportDashboard() {
             <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 p-4">
                 <div className="mb-3 flex items-center justify-between"><div><h2 className="font-extrabold">Case inbox</h2><p className="text-xs text-slate-500">{visibleTickets.length} cases loaded · {openLabel} active in this view</p></div><button onClick={() => setMineOnly(value => !value)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${mineOnly ? "border-[#F97316] bg-[#FFF8E9] text-[#C2410C]" : "border-slate-200 text-slate-600"}`}>{mineOnly ? "My cases" : "All cases"}</button></div>
-                <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Enter") void loadTickets(false); }} placeholder="Search case, customer or subject" className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#F97316]" /><button onClick={() => void loadTickets(false)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600">Search</button></div>
+                <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Enter") setAppliedSearch(search.trim()); }} placeholder="Search case, customer or subject" className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#F97316]" /><button onClick={() => setAppliedSearch(search.trim())} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600">Search</button></div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none"><option value="all">All statuses</option>{Object.entries(statusLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select>
                   <select value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none"><option value="all">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
                 </div>
-                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span className="inline-flex items-center gap-1"><Filter className="h-3 w-3" />Filters apply to the case list</span><button onClick={() => { setSearch(""); setStatusFilter("all"); setPriorityFilter("all"); setMineOnly(false); }} className="font-bold text-[#F97316]">Clear filters</button></div>
+                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span className="inline-flex items-center gap-1"><Filter className="h-3 w-3" />Filters apply to the case list</span><button onClick={() => { setSearch(""); setAppliedSearch(""); setStatusFilter("all"); setPriorityFilter("all"); setMineOnly(false); }} className="font-bold text-[#F97316]">Clear filters</button></div>
               </div>
 
               <div className="max-h-[740px] overflow-y-auto">
                 {loading ? <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500"><LoaderCircle className="h-4 w-4 animate-spin" />Loading cases…</div> : visibleTickets.length === 0 ? <div className="flex flex-col items-center px-6 py-14 text-center"><MessageSquare className="h-9 w-9 text-slate-300" /><p className="mt-3 font-bold">No support cases found</p><p className="mt-1 text-xs text-slate-500">Clear the filters or create a new case.</p></div> : visibleTickets.map(ticket => (
-                  <button key={ticket.id} onClick={() => { setSelectedId(ticket.id); void loadDetail(ticket.id); }} className={`block w-full border-b border-slate-100 p-4 text-left transition hover:bg-slate-50 ${selectedId === ticket.id ? "bg-[#FFF8E9]/70 ring-inset ring-2 ring-[#F97316]" : ""}`}>
+                  <button key={ticket.id} onClick={() => { selectedIdRef.current = ticket.id; setSelectedId(ticket.id); setDetail(null); void loadDetail(ticket.id); }} className={`block w-full border-b border-slate-100 p-4 text-left transition hover:bg-slate-50 ${selectedId === ticket.id ? "bg-[#FFF8E9]/70 ring-inset ring-2 ring-[#F97316]" : ""}`}>
                     <div className="flex items-start justify-between gap-3"><span className="text-[11px] font-extrabold text-[#F97316]">{ticketNo(ticket.ticket_number)}</span><span className={`rounded-full border px-2 py-1 text-[10px] font-bold ${priorityStyle(ticket.priority)}`}>{ticket.priority.toUpperCase()}</span></div>
                     <p className="mt-1 line-clamp-1 text-sm font-extrabold text-[#0F172A]">{ticket.subject}</p>
                     <p className="mt-1 truncate text-xs text-slate-500">{ticket.customer_name} · {ticket.customer_email || ticket.customer_phone || "No contact recorded"}</p>
