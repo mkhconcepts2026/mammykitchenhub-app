@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const statuses = new Set(["draft","scheduled","active","paused","completed","cancelled"]);
-const types = new Set(["acquisition","retention","referral","gift_card","promotion","vendor_spotlight","brand_awareness","other"]);
+const types = new Set(["launch","acquisition","customer_acquisition","retention","referral","loyalty","vendor_acquisition","rider_acquisition","operational","social_media","paid_advertising","corporate_partnership","gift_card","promotion","vendor_spotlight","brand_awareness","other"]);
 const channels = new Set(["in_app","social_media","email","whatsapp","influencer","paid_ads","offline","partner","other"]);
 const clean = (value: unknown,max:number) => typeof value === "string" ? value.trim().slice(0,max) : "";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

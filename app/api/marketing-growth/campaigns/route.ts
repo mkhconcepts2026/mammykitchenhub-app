@@ -5,7 +5,7 @@ import { getMarketingAccess, marketingJson } from "@/lib/marketing/access";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const types = new Set(["acquisition","retention","referral","gift_card","promotion","vendor_spotlight","brand_awareness","other"]);
+const types = new Set(["launch","acquisition","customer_acquisition","retention","referral","loyalty","vendor_acquisition","rider_acquisition","operational","social_media","paid_advertising","corporate_partnership","gift_card","promotion","vendor_spotlight","brand_awareness","other"]);
 const channels = new Set(["in_app","social_media","email","whatsapp","influencer","paid_ads","offline","partner","other"]);
 const statuses = new Set(["draft","scheduled","active","paused","completed","cancelled"]);
 const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0,max) : "";
@@ -51,7 +51,17 @@ export async function GET(request: NextRequest) {
       attributed_orders: acc.attributed_orders + Number(row.attributed_orders ?? 0),
       attributed_order_value: acc.attributed_order_value + Number(row.attributed_order_value ?? 0),
       actual_spend: acc.actual_spend + Number(row.actual_spend ?? 0),
-    }), { impressions: 0, clicks: 0, installs: 0, redemptions: 0, attributed_orders: 0, attributed_order_value: 0, actual_spend: 0 });
+      leads: acc.leads + Number(row.leads ?? 0),
+      new_customers: acc.new_customers + Number(row.new_customers ?? 0),
+      vendor_leads: acc.vendor_leads + Number(row.vendor_leads ?? 0),
+      vendor_signups: acc.vendor_signups + Number(row.vendor_signups ?? 0),
+      rider_leads: acc.rider_leads + Number(row.rider_leads ?? 0),
+      rider_signups: acc.rider_signups + Number(row.rider_signups ?? 0),
+      referral_signups: acc.referral_signups + Number(row.referral_signups ?? 0),
+      loyalty_redemptions: acc.loyalty_redemptions + Number(row.loyalty_redemptions ?? 0),
+      delivery_credits_redeemed: acc.delivery_credits_redeemed + Number(row.delivery_credits_redeemed ?? 0),
+      attributed_contribution_margin: acc.attributed_contribution_margin + Number(row.attributed_contribution_margin ?? 0),
+    }), { impressions: 0, clicks: 0, installs: 0, redemptions: 0, attributed_orders: 0, attributed_order_value: 0, actual_spend: 0, leads: 0, new_customers: 0, vendor_leads: 0, vendor_signups: 0, rider_leads: 0, rider_signups: 0, referral_signups: 0, loyalty_redemptions: 0, delivery_credits_redeemed: 0, attributed_contribution_margin: 0 });
     return { ...campaign, metrics: totals, reporting_days: rows.length };
   });
 

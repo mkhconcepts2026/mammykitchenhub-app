@@ -20,14 +20,14 @@ export async function POST(request:NextRequest,context:{params:Promise<{campaign
   if (!/^\d{4}-\d{2}-\d{2}$/.test(metricDate)) return marketingJson({success:false,message:"Enter the reporting date in YYYY-MM-DD format."},400);
   const source=String(body?.source??"manual");
   if (!sources.has(source)) return marketingJson({success:false,message:"Select a valid reporting source."},400);
-  const fields=["impressions","clicks","installs","redemptions","attributed_orders"];
+  const fields=["impressions","clicks","installs","redemptions","attributed_orders","leads","new_customers","vendor_leads","vendor_signups","rider_leads","rider_signups","referral_signups","loyalty_redemptions","delivery_credits_redeemed"];
   const values:Record<string,number>={};
   for (const field of fields) {
     const number=Number(body?.[field]??0);
     if (!Number.isSafeInteger(number)||number<0||number>1000000000000) return marketingJson({success:false,message:`Enter a valid non-negative ${field.replaceAll("_"," ")} count.`},400);
     values[field]=number;
   }
-  for (const field of ["attributed_order_value","actual_spend"]) {
+  for (const field of ["attributed_order_value","actual_spend","attributed_contribution_margin"]) {
     const number=Number(body?.[field]??0);
     if (!Number.isFinite(number)||number<0||number>1000000000000) return marketingJson({success:false,message:`Enter a valid ${field.replaceAll("_"," ")} amount.`},400);
     values[field]=number;

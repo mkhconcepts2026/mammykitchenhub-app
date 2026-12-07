@@ -27,7 +27,7 @@ export async function GET() {
     adminClient.from("orders").select("id", { count: "exact", head: true }),
     adminClient.from("vendors").select("id", { count: "exact", head: true }).eq("status", "active"),
     adminClient.from("marketing_campaigns").select("id", { count: "exact", head: true }).eq("status", "active"),
-    adminClient.from("marketing_campaign_metrics").select("impressions,clicks,installs,redemptions,attributed_orders,attributed_order_value,actual_spend"),
+    adminClient.from("marketing_campaign_metrics").select("impressions,clicks,installs,redemptions,attributed_orders,attributed_order_value,actual_spend,leads,new_customers,vendor_leads,vendor_signups,rider_leads,rider_signups,referral_signups,loyalty_redemptions,delivery_credits_redeemed,attributed_contribution_margin"),
   ]);
 
   const queryErrors = [
@@ -71,9 +71,23 @@ export async function GET() {
     attributedOrders: acc.attributedOrders + Number(row.attributed_orders ?? 0),
     attributedOrderValue: acc.attributedOrderValue + Number(row.attributed_order_value ?? 0),
     actualSpend: acc.actualSpend + Number(row.actual_spend ?? 0),
+    leads: acc.leads + Number(row.leads ?? 0),
+    newCustomers: acc.newCustomers + Number(row.new_customers ?? 0),
+    vendorLeads: acc.vendorLeads + Number(row.vendor_leads ?? 0),
+    vendorSignups: acc.vendorSignups + Number(row.vendor_signups ?? 0),
+    riderLeads: acc.riderLeads + Number(row.rider_leads ?? 0),
+    riderSignups: acc.riderSignups + Number(row.rider_signups ?? 0),
+    referralSignups: acc.referralSignups + Number(row.referral_signups ?? 0),
+    loyaltyRedemptions: acc.loyaltyRedemptions + Number(row.loyalty_redemptions ?? 0),
+    deliveryCreditsRedeemed: acc.deliveryCreditsRedeemed + Number(row.delivery_credits_redeemed ?? 0),
+    attributedContributionMargin: acc.attributedContributionMargin + Number(row.attributed_contribution_margin ?? 0),
   }), {
     impressions: 0, clicks: 0, installs: 0, redemptions: 0,
     attributedOrders: 0, attributedOrderValue: 0, actualSpend: 0,
+    leads: 0, newCustomers: 0, vendorLeads: 0, vendorSignups: 0,
+    riderLeads: 0, riderSignups: 0, referralSignups: 0,
+    loyaltyRedemptions: 0, deliveryCreditsRedeemed: 0,
+    attributedContributionMargin: 0,
   });
 
   return marketingJson({
