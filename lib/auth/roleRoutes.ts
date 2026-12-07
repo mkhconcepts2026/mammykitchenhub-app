@@ -14,6 +14,10 @@ export const ROLE_ROUTES: Record<string, string> = {
 
   customer_support: "/support",
 
+  growth: "/marketing-growth",
+
+  marketing: "/marketing-growth",
+
 };
 
 export const EMPLOYEE_ROLES = [
@@ -32,6 +36,8 @@ export const EMPLOYEE_ROLES = [
 
   "customer_support",
 
+  "growth",
+
 ] as const;
 
 export const DEPARTMENTS = [
@@ -47,6 +53,8 @@ export const DEPARTMENTS = [
   "Human Resources",
 
   "Customer Support",
+
+  "Marketing & Growth",
 
 ] as const;
 
