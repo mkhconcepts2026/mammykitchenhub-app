@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/supabase/admin";
 
 type PortalFlow = "rider" | "vendor" | "auto";
 
@@ -52,7 +53,7 @@ export async function GET(request: Request) {
       .from("profiles")
       .insert({
         id: user.id,
-        full_name: fullName,
+        full_name: fullName || email.split("@")[0],
         email,
         role: "VENDOR_APPLICANT",
         status: "active",
@@ -68,7 +69,7 @@ export async function GET(request: Request) {
       .from("profiles")
       .insert({
         id: user.id,
-        full_name: fullName,
+        full_name: fullName || email.split("@")[0],
         email,
         role: "rider_applicant",
         status: "active",
@@ -79,6 +80,56 @@ export async function GET(request: Request) {
 
     if (insertError || !inserted) return redirectTo(requestUrl, failurePath);
     profile = inserted;
+  } else if (!profile && flow === "auto") {
+    // A generic Google sign-in from /login is also the first-time customer
+    // registration path. Never create a customer profile for an email already
+    // present in MKH's employee register: staff profiles must be provisioned
+    // and assigned by MKH, not self-created through public authentication.
+    const { data: employeeRecord, error: employeeLookupError } = await adminClient
+      .from("employees")
+      .select("id")
+      .ilike("email", email)
+      .limit(1)
+      .maybeSingle();
+
+    if (employeeLookupError) {
+      return redirectTo(requestUrl, "/login?google=profile-setup-failed");
+    }
+
+    if (employeeRecord) {
+      await supabase.auth.signOut();
+      return redirectTo(requestUrl, "/login?google=profile-required");
+    }
+
+    const { data: inserted, error: insertError } = await supabase
+      .from("profiles")
+      .insert({
+        id: user.id,
+        full_name: fullName || email.split("@")[0],
+        email,
+        role: "customer",
+        status: "active",
+        must_change_password: false,
+      })
+      .select("id,role,vendor_id,status")
+      .single();
+
+    if (insertError || !inserted) {
+      // If two callbacks arrive together, accept the profile created by the
+      // other request rather than sending a successful OAuth user back to login.
+      const { data: racedProfile, error: racedProfileError } = await supabase
+        .from("profiles")
+        .select("id,role,vendor_id,status")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (racedProfileError || !racedProfile) {
+        return redirectTo(requestUrl, "/login?google=profile-setup-failed");
+      }
+      profile = racedProfile;
+    } else {
+      profile = inserted;
+    }
   }
 
   if (!profile) return redirectTo(requestUrl, failurePath);
@@ -98,9 +149,7 @@ export async function GET(request: Request) {
       return redirectTo(requestUrl, "/vendor-onboarding?google=connected");
     }
     // A customer identity is intentionally not silently converted into a
-    // vendor applicant. The current application procedure requires a
-    // VENDOR_APPLICANT profile and a single-profile role change would remove
-    // that account's existing customer role.
+    // vendor applicant. A vendor application must use its own authorised flow.
     return redirectTo(requestUrl, "/vendor-onboarding?google=account-not-eligible");
   }
 
@@ -112,8 +161,8 @@ export async function GET(request: Request) {
     return redirectTo(requestUrl, "/rider/signup?account=not-eligible");
   }
 
-  // The generic /login Google option (if used later) must honour the
-  // existing database role, never the provider's user_metadata.
+  // Generic customer login honours existing assigned roles; it never trusts
+  // Google user_metadata to grant vendor, rider, or employee permissions.
   if (role === "rider_applicant") return redirectTo(requestUrl, "/rider/onboarding");
   if (role === "rider") return redirectTo(requestUrl, "/rider-dashboard");
   if (role === "vendor_applicant") return redirectTo(requestUrl, "/vendor-onboarding");

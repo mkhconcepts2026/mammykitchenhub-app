@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -33,6 +33,24 @@ const [showPassword,
   const [error,
     setError] =
     useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const googleState = params.get("google");
+    const accountState = params.get("account");
+
+    if (googleState === "profile-required" || accountState === "profile-required") {
+      setError("Your MKH team account needs to be provisioned by MKH Support before you can sign in. Please contact the team.");
+    } else if (googleState === "profile-setup-failed") {
+      setError("Google sign-in was successful, but MKH could not finish setting up your customer profile. Please try again or contact MKH Support.");
+    } else if (googleState === "failed") {
+      setError("Google sign-in could not be completed. Please try again.");
+    } else if (accountState === "inactive") {
+      setError("Your account is not active. Please contact MKH Support.");
+    } else if (accountState === "not-eligible") {
+      setError("This account does not have access to this portal. Please use the correct MKH sign-in page or contact Support.");
+    }
+  }, []);
 
     function delay(ms: number) {
 
