@@ -122,7 +122,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const context = await getAdminClients();
-  if ("response" in context && context.response) return context.response;
+  if (!context.ok) return context.response;
 
   const { adminClient, authUser } = context;
   let body: any;
