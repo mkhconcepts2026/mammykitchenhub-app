@@ -1,0 +1,110 @@
+# MKH Employee TOTP / AAL2 Security QA Runbook
+
+This runbook is for the existing MKH Production Supabase project used as the controlled QA environment. Do not create another Supabase project. Do not use a live administrator's everyday account for first-time TOTP enrolment or recovery testing.
+
+## Scope
+
+- Staff and employee access only; customers, vendors and riders continue using their existing public login paths.
+- Supabase Auth TOTP, compatible with Google Authenticator and Microsoft Authenticator.
+- One verified TOTP factor is mandatory. A second authenticator on a separate device is an optional backup.
+- Staff-only page/API routes require a verified TOTP factor and AAL2.
+- Employee administration data is available directly only to active HR/Admin/COO sessions at AAL2.
+- Rider GPS reads are restricted by active TRM territory, ZM zone, VHA vendor, or the explicitly configured global operations roles.
+- The rider's own location update policy is preserved.
+- No payout logic, payout request, wallet balance, NIN verification or customer payment is part of these tests.
+
+## Gate A — Before applying the SQL migration
+
+1. Review supabase/migrations/20261211225549_mkh_employee_mfa_aal2_rls_v1.sql.
+2. Confirm the current app Preview is built from the same branch/commit as the SQL migration and recovery UI.
+3. Confirm the migration contains only the employee/RLS, rider-location and recovery objects described in PR #24.
+4. Run the catalog test after the migration has been applied:
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/20261211225549_mkh_employee_mfa_aal2_rls_v1.test.sql
+5. The catalog test is read-only. It checks table grants, RLS policies, function guards and trigger-function execution privileges. It does not validate live user permissions by itself.
+
+The migration is prepared in the Git branch only. It has not been applied to Production.
+
+## Gate B — Authenticator enrolment and sign-in
+
+Use a designated QA employee account that has already been provisioned and assigned an active employee role.
+
+1. Open the employee portal Preview.
+2. Sign in using the existing staff email and password.
+3. Confirm the account is rejected if it is not active or does not have an employee role.
+4. On first access, scan the QR code with Google Authenticator or Microsoft Authenticator.
+5. Enter the current six-digit code and confirm the session reaches AAL2.
+6. Sign out and sign in again; confirm the challenge page appears and the correct code opens only the employee's assigned workspace.
+7. Confirm a customer, vendor and rider account cannot sign in through the employee-only portal.
+8. Confirm their ordinary Google sign-in and existing onboarding journeys are unchanged.
+
+## Gate C — Backup device and factor replacement
+
+1. Sign in as the QA employee and complete TOTP verification.
+2. Open /employee/mfa/manage.
+3. Register a second authenticator on a separate phone or device.
+4. Verify the second factor with its six-digit code.
+5. Confirm the page reports two verified devices.
+6. Remove one device and confirm the UI forces a fresh sign-in; sign in using the remaining device.
+7. Confirm the final verified device cannot be removed through the self-service page.
+
+Do not use the same handset as the only primary and backup device.
+
+## Gate D — Two-person recovery
+
+Use three designated QA identities: the target employee, a requester, and a different authorised reviewer.
+
+1. The requester signs in as HR/Admin/COO at AAL2 and submits a recovery request for the target employee, with a reason.
+2. Confirm the requester cannot approve their own request.
+3. Confirm the target employee cannot approve their own recovery.
+4. A second HR/Admin/COO account signs in at AAL2 and approves the request.
+5. Confirm Supabase Auth removes the target employee's registered TOTP factors and invalidates their active sessions.
+6. Sign in as the target employee with their password. Confirm MKH directs them to register and verify a new authenticator before entering a dashboard.
+7. Confirm request, reviewer, approval time, factor count and completion state are recorded in the recovery table and employee audit log.
+8. Test an interrupted recovery and retry it from the same request; do not create a second request for an employee while an open request exists.
+
+The Auth Admin factor deletion API is marked experimental by Supabase. Verify its behaviour in Preview with a QA employee account before this recovery method is enabled for live use.
+
+## Gate E — AAL2 and RLS matrix
+
+Run the smoke script using a designated HR/Admin/COO account:
+
+node scripts/security/employee-mfa-aal2-smoke.mjs
+
+The script requires these environment variables to be set locally for the process only:
+
+- NEXT_PUBLIC_SUPABASE_URL
+- NEXT_PUBLIC_SUPABASE_ANON_KEY
+- MKH_QA_EMPLOYEE_EMAIL
+- MKH_QA_EMPLOYEE_PASSWORD
+- MKH_QA_EMPLOYEE_TOTP
+
+Optional, when testing assignment-bound map access:
+
+- MKH_QA_IN_SCOPE_RIDER_ID
+- MKH_QA_OUT_OF_SCOPE_RIDER_ID
+
+The code prints pass/fail results and never prints the password or six-digit TOTP code. Do not commit environment variables or credentials.
+
+For each staff role, verify:
+- AAL1 cannot read employee register, role catalogue, department catalogue or staff GPS.
+- AAL1 cannot execute staff-only SECURITY DEFINER RPCs.
+- AAL2 HR/Admin/COO can access only the employee administration functions their role is authorised to use.
+- AAL2 TRM sees rider locations only for the assigned territory's active zones and vendor-rider coverage.
+- AAL2 ZM sees rider locations only for the assigned zone's active rider/vendor coverage.
+- AAL2 VHA sees rider locations only for riders linked to the assigned vendor.
+- The configured global operations roles receive only the GPS scope declared in the migration.
+- A rider can still update their own GPS row and cannot read another rider's row.
+- A customer/vendor account cannot use the employee MFA routes or the staff recovery API.
+
+## Gate F — Existing MKH workflow regression
+
+- HR employee list, employee provisioning wizard, drafts, role catalogue and department catalogue still work at AAL2.
+- HR pending employee approvals and role-change review RPCs work at AAL2.
+- Admin operational assignments continue to use the existing assignments API and preserve TRM/ZM/VHA role mapping.
+- TRM, ZM and VHA dashboards continue to load their existing scoped operations.
+- Rider GPS updates continue from the rider app.
+- The employee gate does not change customer, vendor or rider public login, Google OAuth, onboarding, NIN sandbox or payout processing.
+
+## Release rule
+
+Do not merge PR #24 or deploy to Production until Gates A–F have been reviewed and passed. Applying the Supabase migration is a separate Production database change and requires explicit approval. No payout tests are authorised by this runbook.
