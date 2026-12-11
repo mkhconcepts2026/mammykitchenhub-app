@@ -10,6 +10,8 @@ const STAFF_ROLES = new Set([
   "ADMIN", "COO", "EXECUTIVE", "OPERATIONS", "DIVISION", "HR",
   "FINANCE", "TERRITORY", "ZONAL_MANAGER", "VENDOR_HUB_AGENT",
   "SUPPORT", "GROWTH", "RELATIONSHIP_MANAGER",
+  "ZM", "ZONE_MANAGER", "ZONEMANAGER", "ZONALMANAGER",
+  "VHA", "VENDORHUBAGENT",
 ]);
 
 const ROLE_HOME: Record<string, string> = {
@@ -22,7 +24,13 @@ const ROLE_HOME: Record<string, string> = {
   FINANCE: "/finance",
   TERRITORY: "/territory-relationship-manager",
   ZONAL_MANAGER: "/zonal-manager-dashboard",
+  ZONE_MANAGER: "/zonal-manager-dashboard",
+  ZONEMANAGER: "/zonal-manager-dashboard",
+  ZONALMANAGER: "/zonal-manager-dashboard",
+  ZM: "/zonal-manager-dashboard",
   VENDOR_HUB_AGENT: "/vendor-hub-agent-dashboard",
+  VENDORHUBAGENT: "/vendor-hub-agent-dashboard",
+  VHA: "/vendor-hub-agent-dashboard",
   SUPPORT: "/support",
   GROWTH: "/marketing-growth",
   RELATIONSHIP_MANAGER: "/manager",
