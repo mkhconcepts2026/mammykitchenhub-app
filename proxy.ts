@@ -34,6 +34,7 @@ const STAFF_API_PREFIXES = [
   "/api/marketing-growth",
   "/api/zm",
   "/api/vha",
+  "/api/employee-security",
 ];
 
 function isUnderPath(pathname: string, prefix: string) {
@@ -312,6 +313,7 @@ export const config = {
     "/api/marketing-growth/:path*",
     "/api/zm/:path*",
     "/api/vha/:path*",
+    "/api/employee-security/:path*",
     "/vendor/:path*",
     "/vendor-dashboard-v2/:path*",
     "/rider/:path*",
