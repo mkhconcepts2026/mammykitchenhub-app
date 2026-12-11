@@ -73,6 +73,11 @@ BEGIN
     RAISE EXCEPTION 'Internal AAL2 guard must not be directly callable through PostgREST';
   END IF;
 
+  IF has_function_privilege('anon','public.can_vendor_insert_rider_earning(uuid,uuid)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.can_vendor_insert_rider_earning(uuid,uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Vendor rider earning RLS helper grants are incorrect';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_policies
     WHERE schemaname='public'
