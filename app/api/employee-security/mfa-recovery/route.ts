@@ -80,7 +80,7 @@ export async function GET() {
       .limit(100),
     adminClient
       .from("employees")
-      .select("id, employee_number, first_name, last_name, email, status, employment_status")
+      .select("id, profile_id, employee_number, first_name, last_name, email, status, employment_status")
       .eq("status", "active")
       .eq("employment_status", "Active")
       .order("first_name")
