@@ -2,23 +2,75 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
+const STAFF_ACCESS_ROLES = new Set([
+  "ADMIN",
+  "COO",
+  "EXECUTIVE",
+  "OPERATIONS",
+  "DIVISION",
+  "HR",
+  "FINANCE",
+  "TERRITORY",
+  "ZONAL_MANAGER",
+  "VENDOR_HUB_AGENT",
+  "SUPPORT",
+  "GROWTH",
+  "RELATIONSHIP_MANAGER",
+]);
+
+const EMPLOYEE_PAGE_PREFIXES = [
+  "/admin-dashboard",
+  "/admin",
+  "/hr",
+  "/finance",
+  "/support",
+  "/marketing-growth",
+  "/territory-relationship-manager",
+  "/manager",
+  "/zonal-manager-dashboard",
+];
+
+const EMPLOYEE_API_PREFIXES = [
+  "/api/admin",
+  "/api/hr",
+  "/api/support",
+  "/api/marketing-growth",
+];
+
 function normaliseRole(value: unknown) {
-  return String(value ?? "").trim().toLowerCase();
+  return String(value ?? "").trim().toUpperCase();
+}
+
+function isPathUnder(pathname: string, prefix: string) {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function isEmployeePage(pathname: string) {
+  return EMPLOYEE_PAGE_PREFIXES.some((prefix) => isPathUnder(pathname, prefix));
+}
+
+function isEmployeeApi(pathname: string) {
+  return EMPLOYEE_API_PREFIXES.some((prefix) => isPathUnder(pathname, prefix));
+}
+
+function isEmployeeMfaRoute(pathname: string) {
+  return isPathUnder(pathname, "/employee/mfa");
 }
 
 function dashboardForRole(role: string, hasVendorId: boolean) {
-  if (role === "rider_applicant") return "/rider/onboarding";
-  if (role === "rider") return "/rider-dashboard";
-  if (role === "vendor_applicant") return "/vendor-onboarding";
-  if (role === "vendor" || hasVendorId) return "/vendor-dashboard-v2";
-  if (role === "customer") return "/dashboard";
-  if (["admin", "coo", "executive", "operations", "division"].includes(role)) return "/admin-dashboard";
-  if (role === "hr") return "/hr";
-  if (role === "finance") return "/finance";
-  if (role === "territory") return "/territory-relationship-manager";
-  if (role === "support") return "/support";
-  if (role === "growth" || role === "marketing") return "/marketing-growth";
-  if (role === "relationship_manager") return "/manager";
+  if (role === "RIDER_APPLICANT") return "/rider/onboarding";
+  if (role === "RIDER") return "/rider-dashboard";
+  if (role === "VENDOR_APPLICANT") return "/vendor-onboarding";
+  if (role === "VENDOR" || hasVendorId) return "/vendor-dashboard-v2";
+  if (role === "CUSTOMER") return "/dashboard";
+  if (["ADMIN", "COO", "EXECUTIVE", "OPERATIONS", "DIVISION"].includes(role)) return "/admin-dashboard";
+  if (role === "HR") return "/hr";
+  if (role === "FINANCE") return "/finance";
+  if (role === "TERRITORY") return "/territory-relationship-manager";
+  if (role === "ZONAL_MANAGER") return "/zonal-manager-dashboard";
+  if (role === "SUPPORT") return "/support";
+  if (role === "GROWTH") return "/marketing-growth";
+  if (role === "RELATIONSHIP_MANAGER") return "/manager";
   return "/login?account=no-dashboard";
 }
 
@@ -38,8 +90,18 @@ function redirectWithCookies(
   return redirectResponse;
 }
 
+function employeeApiError(message: string, status: number, code: string) {
+  return NextResponse.json(
+    { success: false, code, message },
+    { status, headers: { "Cache-Control": "no-store, private" } },
+  );
+}
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const employeePage = isEmployeePage(pathname);
+  const employeeApi = isEmployeeApi(pathname);
+  const employeeMfaRoute = isEmployeeMfaRoute(pathname);
 
   // Rider registration is public. The onboarding form itself requires a
   // signed-in account and is handled by the role checks below.
@@ -77,6 +139,9 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
+    if (employeeApi) {
+      return employeeApiError("Please sign in to access this employee service.", 401, "AUTH_REQUIRED");
+    }
     const next = encodeURIComponent(pathname + request.nextUrl.search);
     return redirectWithCookies(request, `/login?next=${next}`, response);
   }
@@ -88,17 +153,80 @@ export async function proxy(request: NextRequest) {
     .maybeSingle();
 
   if (profileError || !profile) {
+    if (employeeApi) {
+      return employeeApiError("An active MKH account is required.", 403, "PROFILE_REQUIRED");
+    }
     return redirectWithCookies(request, "/login?account=profile-required", response);
   }
 
-  const role = normaliseRole(profile.role);
-  const status = normaliseRole(profile.status);
+  const profileRole = normaliseRole(profile.role);
+  const status = String(profile.status ?? "").trim().toLowerCase();
+
   if (status !== "active") {
     await supabase.auth.signOut();
+    if (employeeApi) {
+      return employeeApiError("This account is not active.", 403, "ACCOUNT_INACTIVE");
+    }
     return redirectWithCookies(request, "/login?account=inactive", response);
   }
 
-  const roleHome = dashboardForRole(role, Boolean(profile.vendor_id));
+  let accessRole = profileRole;
+  if (employeePage || employeeApi || employeeMfaRoute) {
+    // Use the same effective-role resolver used by employee APIs and role
+    // change workflows. Do not assume that profiles.role alone is the source
+    // of truth when an explicit employee access assignment exists.
+    const { data: effectiveRole, error: effectiveRoleError } =
+      await supabase.rpc("current_effective_app_role");
+
+    const resolvedRole = normaliseRole(effectiveRole);
+    if (effectiveRoleError || !STAFF_ACCESS_ROLES.has(resolvedRole)) {
+      if (employeeApi) {
+        return employeeApiError("An active employee dashboard assignment is required.", 403, "EMPLOYEE_ACCESS_REQUIRED");
+      }
+      return redirectWithCookies(request, "/portal/access-denied", response);
+    }
+    accessRole = resolvedRole;
+
+    // The enrollment/challenge pages are the only employee routes that may
+    // be reached before AAL2. They still require a valid active employee role.
+    if (!employeeMfaRoute) {
+      const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] =
+        await Promise.all([
+          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+          supabase.auth.mfa.listFactors(),
+        ]);
+
+      if (assuranceError || factorsError || !assurance || !factors) {
+        if (employeeApi) {
+          return employeeApiError("Employee MFA could not be verified. Please sign in again.", 503, "MFA_CHECK_UNAVAILABLE");
+        }
+        return redirectWithCookies(request, "/login?account=mfa-check-failed", response);
+      }
+
+      const hasVerifiedTotp = (factors.totp ?? []).some(
+        (factor) => factor.status === "verified",
+      );
+
+      const nextPath = encodeURIComponent(pathname + request.nextUrl.search);
+
+      if (!hasVerifiedTotp) {
+        if (employeeApi) {
+          return employeeApiError("Set up an authenticator before using employee services.", 428, "MFA_SETUP_REQUIRED");
+        }
+        return redirectWithCookies(request, `/employee/mfa/setup?next=${nextPath}`, response);
+      }
+
+      if (assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+        if (employeeApi) {
+          return employeeApiError("Complete your authenticator check before using employee services.", 428, "MFA_CHALLENGE_REQUIRED");
+        }
+        return redirectWithCookies(request, `/employee/mfa/challenge?next=${nextPath}`, response);
+      }
+    }
+  }
+
+  const role = accessRole.toLowerCase();
+  const roleHome = dashboardForRole(accessRole, Boolean(profile.vendor_id));
   const isCustomerDashboard = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
   const isVendorDashboard =
     pathname === "/vendor-dashboard-v2" ||
@@ -145,11 +273,20 @@ export const config = {
     "/vendor-dashboard-v2/:path*",
     "/rider/:path*",
     "/manager/:path*",
+    "/manager-v3/:path*",
     "/admin/:path*",
+    "/admin-dashboard/:path*",
     "/hr/:path*",
     "/finance/:path*",
     "/support/:path*",
     "/marketing-growth/:path*",
+    "/territory-relationship-manager/:path*",
+    "/zonal-manager-dashboard/:path*",
     "/rider-dashboard/:path*",
+    "/employee/mfa/:path*",
+    "/api/admin/:path*",
+    "/api/hr/:path*",
+    "/api/support/:path*",
+    "/api/marketing-growth/:path*",
   ],
 };
