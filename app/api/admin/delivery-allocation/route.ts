@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createServerClient } from "@supabase/ssr";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { requireEmployeeRole } from "@/lib/server/employee-security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,11 +24,14 @@ const ALLOCATION_ROLES: AllocationRole[] = [
 
 
 async function getAdminClients() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const access = await requireEmployeeRole(["ADMIN", "COO"]);
+  if ("response" in access) {
+    return { response: access.response } as const;
+  }
 
-  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) {
     return {
       response: NextResponse.json(
         { error: "Server Supabase environment is incomplete." },
@@ -38,49 +40,11 @@ async function getAdminClients() {
     } as const;
   }
 
-  const cookieStore = await cookies();
-  const authClient = createServerClient(supabaseUrl, anonKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll(cookiesToSet) {
-        try {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options);
-          });
-        } catch {
-          // Some Server Component contexts are read-only. API Route handlers
-          // normally permit cookie writes; authentication still uses getUser().
-        }
-      },
-    },
-  });
-
-  const { data: userData, error: userError } = await authClient.auth.getUser();
-  if (userError || !userData.user) {
-    return {
-      response: NextResponse.json({ error: "Authentication required." }, { status: 401 }),
-    } as const;
-  }
-
-  // Read the role through the signed-in user's session before using the
-  // service-role client. Never trust a role supplied by the browser.
-  const { data: effectiveRole, error: roleError } =
-    await authClient.rpc("current_effective_app_role");
-
-  const role = String(effectiveRole ?? "").trim().toUpperCase();
-  if (roleError || !["ADMIN", "COO"].includes(role)) {
-    return {
-      response: NextResponse.json({ error: "Administrator access required." }, { status: 403 }),
-    } as const;
-  }
-
   const adminClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  return { authUser: userData.user, adminClient } as const;
+  return { authUser: access.user, adminClient } as const;
 }
 
 function errorResponse(message: string, status = 400) {
