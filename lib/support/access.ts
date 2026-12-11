@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireEmployeeRole } from "@/lib/server/employee-security";
 import { NextResponse } from "next/server";
 
 const json = (body: unknown, status = 200) =>
@@ -13,33 +13,24 @@ export type SupportAccess = {
 export async function getSupportAccess(): Promise<
   { access: SupportAccess; response?: never } | { access?: never; response: NextResponse }
 > {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return { response: json({ success: false, message: "Please sign in to access Customer Support." }, 401) };
-  }
+  const result = await requireEmployeeRole(["SUPPORT", "ADMIN", "COO"]);
+  if ("response" in result) return { response: result.response };
 
-  const { data: profile, error: profileError } = await supabase
+  const { data: profile, error: profileError } = await result.supabase
     .from("profiles")
     .select("id,full_name,email,status")
-    .eq("id", user.id)
+    .eq("id", result.user.id)
     .maybeSingle();
 
   if (profileError || !profile || String(profile.status ?? "").toLowerCase() !== "active") {
     return { response: json({ success: false, message: "An active MKH employee account is required." }, 403) };
   }
 
-  const { data: role, error: roleError } = await supabase.rpc("current_effective_app_role");
-  const effectiveRole = String(role ?? "").trim().toUpperCase();
-  if (roleError || !["SUPPORT", "ADMIN", "COO"].includes(effectiveRole)) {
-    return { response: json({ success: false, message: "Customer Support dashboard access is not assigned to this account." }, 403) };
-  }
-
   return {
     access: {
-      user: { id: user.id, email: user.email ?? undefined },
-      role: effectiveRole,
-      fullName: String(profile.full_name ?? user.email ?? "MKH Support"),
+      user: { id: result.user.id, email: result.user.email ?? undefined },
+      role: result.role,
+      fullName: String(profile.full_name ?? result.user.email ?? "MKH Support"),
     },
   };
 }
