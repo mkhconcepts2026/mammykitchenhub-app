@@ -24,7 +24,7 @@ These items remain documented and must not be forgotten. They are not part of th
 
 - Use Supabase Auth TOTP MFA. Supabase documentation confirms the TOTP API is free to use and enabled by default; phone/SMS MFA is not needed.
 - Require a verified TOTP factor and session assurance level `aal2` for employee dashboard pages and employee API prefixes.
-- Allow pre-AAL2 access only to the employee MFA setup and challenge pages, after verifying the active effective employee role.
+- Allow pre-AAL2 access only to the exact employee MFA setup and challenge pages, after verifying the active effective employee role. The factor-management route remains AAL2-protected.
 - Do not require employee MFA for customer, vendor, or rider accounts.
 - Use Supabase Auth's supported `enroll`, `listFactors`, `challenge`, `verify`, and `getAuthenticatorAssuranceLevel` APIs.
 - The current Supabase JavaScript MFA reference says recovery codes are not supported; it supports up to 10 TOTP factors. The review branch now requires two verified factors and provides a second-device enrollment screen. Self-service factor removal is not provided. If both devices are lost, require documented identity verification and two-person approval before an authorised recovery reset, session revocation, and re-enrolment.
@@ -75,7 +75,8 @@ These changes must not be applied to MKH-PRODUCTION until the existing BACKUP ha
 - [ ] TypeScript typecheck passes.
 - [ ] ESLint passes.
 - [ ] Next.js production build passes.
-- [ ] Staff without TOTP are sent to setup and cannot access dashboards or employee APIs.
+- [ ] Staff without a verified TOTP factor are sent to setup and cannot access dashboards or employee APIs.
+- [ ] Staff with one verified factor are required to register a second authenticator on a separate device before dashboard access.
 - [ ] Staff with TOTP but AAL1 are sent to challenge and cannot access dashboards or employee APIs.
 - [ ] Verified AAL2 sessions can access only the role-authorised dashboards and APIs.
 - [ ] Customer, vendor, and rider sessions are not forced into employee MFA.

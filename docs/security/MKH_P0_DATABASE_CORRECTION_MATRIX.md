@@ -31,7 +31,13 @@ No existing employee MFA factors were present in the inspected Auth inventory: 1
 | Business rules/history | Admin business-rule workspace and `lib/services/businessRules.ts` consume the tables; full write-path mapping is not complete. | Keep current approval/history semantics. Do not blanket revoke until all business-rule components and service writes are mapped. Enforce Admin/COO AAL2 for sensitive reads/writes and prevent caller-authored audit-history fabrication. |
 | Exceptions | TRM dashboard reads exception counts; policy currently allows every authenticated user to read and insert. | Remove public insert; scope reads to Admin/COO and the assigned TRM/ZM operational area. Determine the trusted exception creation source before revoking writes. |
 
-## 3. Additional rider and order scope findings
+## 3. Additional admin and legacy order writers
+
+- `app/admin-dashboard/page.tsx` creates `territories` and `zones` directly with the signed-in Supabase client. Preserve those writes for effective Admin/COO accounts at AAL2. The existing `territories_admin_*` and `zones_admin_*` policies currently rely on `profiles.role`, so migrate them to the effective-role check and keep the employee's assignment history intact.
+- The Admin dashboard's remaining direct uses of `orders`, `profiles`, `vendors`, `vendor_applications` and `zone_vendors` are reads in the inspected path. Preserve the required Admin/COO AAL2 visibility.
+- The older `app/manager/page.tsx` has a direct `orders.update({ rider_id, status: 'assigned' })` writer. It is not the retired Manager V3 page, and the employee portal still maps `RELATIONSHIP_MANAGER` to `/manager`. Current `orders` policies inspected showed Admin-only direct UPDATE, so the older Manager writer appears inconsistent with current database policy. Do not add a broad update policy just to make this old path work. Confirm whether this dashboard is still intended before migrating it to the scoped dispatch/RPC workflow or removing it from employee routing.
+
+## 4. Additional rider and order scope findings
 
 The current policies also expose dispatch/order data beyond the intended assignment model:
 
@@ -42,7 +48,9 @@ The current policies also expose dispatch/order data beyond the intended assignm
 - The live order inventory inspected contained 123 orders, with only 17 currently carrying both `territory_id` and `zone_id`; 109 had a rider assigned. A naive TRM RLS predicate based only on these two snapshot columns would hide many legacy/QA orders. Before tightening TRM visibility, derive and test a safe legacy fallback through the vendor-to-zone assignment history, or explicitly resolve those order snapshots. Do not broaden visibility to compensate.
 - Current active assignment inventory returned 4 TRM territory assignments, 1 ZM-zone assignment, 1 VHA-vendor assignment, 2 rider home-zone assignments and 6 active vendor-zone assignments. The Maryland operational records must remain unchanged.
 
-## 4. Assignment-aware RLS design
+## 5. Assignment-aware RLS design
+
+RLS for employee direct Data API access must enforce AAL2 and the correct employee role/scope. The application currently requires two verified TOTP factors as a recovery safeguard; AAL2 itself proves one factor was used for the current session. Do not assume that AAL2 by itself proves that two separate factors are enrolled. Before claiming the two-factor enrollment rule is protected against direct PostgREST calls, add and test a narrowly scoped database helper or another trusted enrollment-state check. Do not expose `auth.mfa_factors` directly to browser roles.
 
 RLS for operations data must use the operational assignment tables, not profile role alone:
 
@@ -54,7 +62,7 @@ RLS for operations data must use the operational assignment tables, not profile 
 
 For order events and exceptions, join through `orders` and use `territory_id`/`zone_id` snapshots when present. Any fallback for legacy orders must be tested for historical vendor reassignments and must not leak another territory's orders.
 
-## 5. Supabase Free-plan deferred Security Advisor items
+## 6. Supabase Free-plan deferred Security Advisor items
 
 Per MKH direction, keep the following as a separate paid-plan-stage remediation list:
 
@@ -65,7 +73,7 @@ Per MKH direction, keep the following as a separate paid-plan-stage remediation 
 
 Do not mix those changes into the immediate P0 policy set. TOTP Authenticator MFA is separate: Supabase documents TOTP MFA as free and available on the Free plan.
 
-## 6. Not yet verified / not to be claimed complete
+## 7. Not yet verified / not to be claimed complete
 
 - No direct API/PostgREST RLS tests have run.
 - No active customer/vendor/rider/employee journeys have been run against the branch.
@@ -75,7 +83,7 @@ Do not mix those changes into the immediate P0 policy set. TOTP Authenticator MF
 - The Zonal Manager portal currently routes to `/zonal-manager-dashboard`, but that page route was not found in the current `main` tree. VHA also lacks an obvious dedicated dashboard route. Resolve these route definitions before claiming every backend role has a complete login journey.
 - The latest app Preview build can validate compilation/TypeScript only; it does not prove the MFA/RLS runtime behaviour.
 
-## 7. Verification gates before applying a database change
+## 8. Verification gates before applying a database change
 
 1. Reconcile all active employee profiles and roles, including the HR profile without a linked employee record.
 2. Verify and document the recovery copy of the existing BACKUP.
