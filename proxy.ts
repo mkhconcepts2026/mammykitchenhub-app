@@ -16,6 +16,8 @@ function dashboardForRole(role: string, hasVendorId: boolean) {
   if (role === "hr") return "/hr";
   if (role === "finance") return "/finance";
   if (role === "territory") return "/territory-relationship-manager";
+  if (["zonal_manager", "zone_manager", "zonemanager", "zonalmanager", "zm"].includes(role)) return "/zonal-manager-dashboard";
+  if (["vendor_hub_agent", "vendorhubagent", "vha"].includes(role)) return "/vendor-hub-agent-dashboard";
   if (role === "support") return "/support";
   if (role === "growth" || role === "marketing") return "/marketing-growth";
   if (role === "relationship_manager") return "/manager";
@@ -108,6 +110,8 @@ export async function proxy(request: NextRequest) {
   const isRiderPortal = pathname === "/rider" || pathname.startsWith("/rider/");
   const isRiderDashboard =
     pathname === "/rider-dashboard" || pathname.startsWith("/rider-dashboard/");
+  const isZmDashboard = pathname === "/zonal-manager-dashboard" || pathname.startsWith("/zonal-manager-dashboard/");
+  const isVhaDashboard = pathname === "/vendor-hub-agent-dashboard" || pathname.startsWith("/vendor-hub-agent-dashboard/");
 
   if (isCustomerDashboard && role !== "customer") {
     return redirectWithCookies(request, roleHome, response);
@@ -118,6 +122,14 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isRiderDashboard && role !== "rider") {
+    return redirectWithCookies(request, roleHome, response);
+  }
+
+  if (isZmDashboard && !["zonal_manager", "zone_manager", "zonemanager", "zonalmanager", "zm"].includes(role)) {
+    return redirectWithCookies(request, roleHome, response);
+  }
+
+  if (isVhaDashboard && !["vendor_hub_agent", "vendorhubagent", "vha"].includes(role)) {
     return redirectWithCookies(request, roleHome, response);
   }
 
@@ -151,5 +163,7 @@ export const config = {
     "/support/:path*",
     "/marketing-growth/:path*",
     "/rider-dashboard/:path*",
+    "/zonal-manager-dashboard/:path*",
+    "/vendor-hub-agent-dashboard/:path*",
   ],
 };
