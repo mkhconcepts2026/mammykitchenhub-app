@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ROLE_ROUTES } from "@/lib/auth/roleRoutes";
+import { getEmployeeDashboardRoute, getEmployeeMfaRedirect, isMkhEmployeeRole } from "@/lib/auth/employee-mfa";
 
 export default function EmployeeLoginPage() {
 
@@ -143,6 +144,19 @@ const route =
   rawRole === rawRole.toUpperCase()
     ? systemRoleRoutes[rawRole] || ROLE_ROUTES[normalizedRole]
     : ROLE_ROUTES[normalizedRole] || systemRoleRoutes[rawRole.toUpperCase()];
+
+if (isMkhEmployeeRole(rawRole)) {
+  const destination = getEmployeeDashboardRoute(rawRole);
+  try {
+    const mfaRedirect = await getEmployeeMfaRedirect(supabase, destination);
+    router.replace(mfaRedirect ?? destination);
+  } catch (mfaError) {
+    console.error("EMPLOYEE MFA ROUTING ERROR:", mfaError);
+    await supabase.auth.signOut();
+    alert("Employee security verification is unavailable. Please sign in again.");
+  }
+  return;
+}
 
 if (route) {
 

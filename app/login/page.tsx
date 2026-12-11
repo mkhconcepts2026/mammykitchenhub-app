@@ -5,6 +5,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import { getEmployeeDashboardRoute, getEmployeeMfaRedirect, isMkhEmployeeRole } from "@/lib/auth/employee-mfa";
 
 export default function LoginPage() {
 
@@ -183,6 +184,19 @@ if (effectiveRoleError) {
 }
 
 const role = String(effectiveRole ?? "").trim().toUpperCase();
+
+if (isMkhEmployeeRole(role)) {
+  const destination = getEmployeeDashboardRoute(role);
+  try {
+    const mfaRedirect = await getEmployeeMfaRedirect(supabase, destination);
+    router.replace(mfaRedirect ?? destination);
+  } catch (mfaError) {
+    console.error("EMPLOYEE MFA ROUTING ERROR:", mfaError);
+    await supabase.auth.signOut();
+    setError("Employee security verification is unavailable. Please sign in again.");
+  }
+  return;
+}
 
 if (!role || role === "NONE") {
   await supabase.auth.signOut();
