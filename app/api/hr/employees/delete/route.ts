@@ -1,41 +1,13 @@
 
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { requireEmployeeRole } from "@/lib/server/employee-security";
 
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate the caller.
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-      error: authUserError,
-    } = await supabase.auth.getUser();
-
-    if (authUserError || !user) {
-      return NextResponse.json(
-        { success: false, message: "Unauthorized." },
-        { status: 401 }
-      );
-    }
-
-    // 2. Authorize through the effective role assignment.
-    const { data: callerRole, error: callerRoleError } =
-      await (supabase as any).rpc("current_effective_app_role");
-
-    if (
-      callerRoleError ||
-      String(callerRole ?? "").toUpperCase() !== "HR"
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Forbidden. Only active HR users may delete employee records.",
-        },
-        { status: 403 }
-      );
-    }
+    const access = await requireEmployeeRole(["HR"]);
+    if ("response" in access && access.response) return access.response;
+    const user = access.user;
 
     // 3. Validate the request body.
     let body: { employeeId?: unknown };

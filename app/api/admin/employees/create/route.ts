@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { requireEmployeeRole } from "@/lib/server/employee-security";
 import { prepareEmployee } from "@/lib/employees/provisioning";
 
 export async function POST(request: Request) {
@@ -8,47 +8,9 @@ export async function POST(request: Request) {
 
   try {
     // ---------------------------------------
-    // AUTHENTICATE REQUEST
-    // ---------------------------------------
-
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Unauthorized.",
-        },
-        {
-          status: 401,
-        }
-      );
-    }
-
-    // ---------------------------------------
-    
-       // AUTHORIZE HR-ONLY EMPLOYEE CREATION
-    // Admin/COO role changes remain a separate workflow.
-
-    const { data: callerRole, error: callerRoleError } =
-      await (supabase as any).rpc("current_effective_app_role");
-
-    const effectiveRole = String(callerRole ?? "").toUpperCase();
-
-    if (callerRoleError || effectiveRole !== "HR") {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Forbidden. Only active HR users may create employee accounts.",
-        },
-        { status: 403 }
-      );
-    }
+    const access = await requireEmployeeRole(["HR"]);
+    if ("response" in access && access.response) return access.response;
+    const user = access.user;
 
     // REQUEST BODY
     // ---------------------------------------
