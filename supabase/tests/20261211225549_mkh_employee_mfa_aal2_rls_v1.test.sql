@@ -92,6 +92,44 @@ BEGIN
     RAISE EXCEPTION 'Assignment-scoped rider location SELECT policy is missing';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public'
+      AND tablename='rider_locations'
+      AND policyname='mkh_rider_locations_staff_aal2_gate'
+      AND permissive='RESTRICTIVE'
+  ) THEN
+    RAISE EXCEPTION 'Rider location staff AAL2 policy is missing';
+  END IF;
+
+  IF has_function_privilege('anon','public.mkh_can_view_rider_location(uuid)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.mkh_can_view_rider_location(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Rider location scope helper execute grants are incorrect';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public'
+      AND table_name='employee_mfa_recovery_requests'
+      AND column_name='reviewed_by'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public'
+      AND table_name='employee_mfa_recovery_requests'
+      AND column_name='reviewed_at'
+  ) THEN
+    RAISE EXCEPTION 'Two-person recovery reviewer fields are missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public'
+      AND tablename='employee_drafts'
+      AND policyname='mkh_employee_drafts_owner_select'
+  ) THEN
+    RAISE EXCEPTION 'Employee draft owner policy is missing';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_policies
     WHERE schemaname='public'
