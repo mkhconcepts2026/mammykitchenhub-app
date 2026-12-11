@@ -42,6 +42,7 @@ function safeEmployeeDestination(value: string | null) {
     "/admin-dashboard", "/admin", "/hr", "/finance", "/support",
     "/marketing-growth", "/territory-relationship-manager",
     "/manager", "/zonal-manager-dashboard", "/vendor-hub-agent-dashboard",
+    "/employee/mfa/manage", "/employee/mfa/recovery",
   ];
   return allowed.some((prefix) => value === prefix || value.startsWith(`${prefix}/`))
     ? value
