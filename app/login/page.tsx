@@ -255,7 +255,23 @@ switch (role) {
   case "TERRITORY":
 
   await delay(700);
-    router.push("territory-relationship-manager");
+    router.push("/territory-relationship-manager");
+    break;
+
+  case "ZONE_MANAGER":
+  case "ZONAL_MANAGER":
+  case "ZM":
+
+    await delay(700);
+    router.push("/zonal-manager-dashboard");
+    break;
+
+  case "VHA":
+  case "VENDOR_HUB_AGENT":
+  case "VENDORHUBAGENT":
+
+    await delay(700);
+    router.push("/vendor-hub-agent-dashboard");
     break;
 
   case "SUPPORT":

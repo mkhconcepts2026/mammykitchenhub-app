@@ -1,6 +1,7 @@
 "use client";
 import DeliveryAllocationSettings from "@/components/admin/DeliveryAllocationSettings";
 import RiderAssignmentPolicyPanel from "@/components/admin/RiderAssignmentPolicyPanel";
+import OperationalAssignments from "@/components/admin/OperationalAssignments";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import VendorCommissionSettings from "@/components/admin/VendorCommissionSettings";
@@ -1362,6 +1363,7 @@ useEffect(() => {
                 ["delivery-allocations", "Delivery Allocations", Wallet],
                 ["vendor-commission", "Vendor Commission", Store],
                 ["staffRoleChanges", "Staff Role Changes", ShieldCheck],
+                ["operational-assignments", "Operational Assignments", ShieldCheck],
               ].map(([key, label, Icon]: any) => (
                 <button
                   key={key}
@@ -1487,6 +1489,7 @@ useEffect(() => {
                   ["revenue", "Revenue"],
                   ["delivery-allocations", "Delivery Allocations"],
                   ["vendor-commission", "Vendor Commission"],
+                  ["operational-assignments", "Staff Assignments"],
                   ["territories", "Territories"],
                   ["zones", "Zones"],
                 ].map(([key, label]) => (
@@ -2908,6 +2911,7 @@ useEffect(() => {
 )}
 
       {activeTab === "vendor-commission" && <VendorCommissionSettings />}
+      {activeTab === "operational-assignments" && <OperationalAssignments />}
       {activeTab === "delivery-allocations" && <DeliveryAllocationSettings />}
       {activeTab === "revenue" && (
 
