@@ -259,6 +259,17 @@ BEGIN
     RETURN false;
   END IF;
 
+  -- Never expose a stale GPS row for an inactive, disabled or non-rider profile.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE p.id = p_rider_id
+      AND lower(COALESCE(p.role, '')) = 'rider'
+      AND lower(COALESCE(p.status, '')) = 'active'
+  ) THEN
+    RETURN false;
+  END IF;
+
   v_role := public.current_effective_app_role();
 
   IF v_role IN ('ADMIN', 'COO', 'EXECUTIVE', 'OPERATIONS', 'DIVISION') THEN
