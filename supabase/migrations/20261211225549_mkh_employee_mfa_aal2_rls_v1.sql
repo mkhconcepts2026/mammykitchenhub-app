@@ -435,6 +435,8 @@ CREATE TABLE IF NOT EXISTS public.employee_mfa_recovery_requests (
   reason text NOT NULL CHECK (char_length(btrim(reason)) BETWEEN 10 AND 1000),
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','processing','completed','rejected','failed')),
+  reviewed_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  reviewed_at timestamptz,
   approved_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   approved_at timestamptz,
   completed_at timestamptz,
@@ -444,12 +446,20 @@ CREATE TABLE IF NOT EXISTS public.employee_mfa_recovery_requests (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT employee_mfa_recovery_not_self CHECK (requested_by <> employee_profile_id),
   CONSTRAINT employee_mfa_recovery_two_person CHECK (
+    reviewed_by IS NULL
+    OR (reviewed_by <> requested_by AND reviewed_by <> employee_profile_id)
+  ),
+  CONSTRAINT employee_mfa_recovery_approval_consistency CHECK (
     approved_by IS NULL
-    OR (approved_by <> requested_by AND approved_by <> employee_profile_id)
+    OR (approved_by = reviewed_by AND approved_by <> requested_by AND approved_by <> employee_profile_id)
   ),
   CONSTRAINT employee_mfa_recovery_completion CHECK (
     status <> 'completed'
     OR (approved_by IS NOT NULL AND approved_at IS NOT NULL AND completed_at IS NOT NULL)
+  ),
+  CONSTRAINT employee_mfa_recovery_rejection CHECK (
+    status <> 'rejected'
+    OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)
   )
 );
 
