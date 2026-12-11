@@ -202,7 +202,8 @@ export default function EmployeeMfaSetupPage() {
         <h1 className="text-3xl font-bold">Set up your authenticator</h1>
         <p className="mt-3 text-sm leading-6 text-slate-300">
           MKH requires a time-based authenticator for employee dashboard access.
-          Use an authenticator app on your phone, scan the QR code, then enter its
+          Use Google Authenticator or Microsoft Authenticator on your phone. Both
+          support the standard TOTP QR code shown below. Scan it, then enter the
           current six-digit code to finish setup.
         </p>
 
