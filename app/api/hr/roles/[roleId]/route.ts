@@ -28,7 +28,7 @@ export async function PATCH(
   context: { params: Promise<{ roleId: string }> },
 ) {
   const access = await requireEmployeeRole(["HR"]);
-  if ("response" in access) return access.response;
+  if ("response" in access && access.response) return access.response;
 
   const { roleId } = await context.params;
   if (!UUID.test(roleId)) return json({ success: false, message: "A valid role reference is required." }, 400);

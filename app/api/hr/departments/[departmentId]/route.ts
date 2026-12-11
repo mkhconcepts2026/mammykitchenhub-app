@@ -23,7 +23,7 @@ export async function PATCH(
   context: { params: Promise<{ departmentId: string }> },
 ) {
   const access = await requireEmployeeRole(["HR"]);
-  if ("response" in access) return access.response;
+  if ("response" in access && access.response) return access.response;
 
   const { departmentId } = await context.params;
   if (!UUID.test(departmentId)) {

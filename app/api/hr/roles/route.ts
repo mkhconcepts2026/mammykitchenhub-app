@@ -56,7 +56,7 @@ async function readRoleInput(request: Request) {
 
 export async function GET() {
   const access = await requireEmployeeRole(["HR"]);
-  if ("response" in access) return access.response;
+  if ("response" in access && access.response) return access.response;
 
   const { data, error } = await adminClient
     .from("employee_roles")
@@ -73,7 +73,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const access = await requireEmployeeRole(["HR"]);
-  if ("response" in access) return access.response;
+  if ("response" in access && access.response) return access.response;
 
   const input = await readRoleInput(request);
   if ("error" in input) return json({ success: false, message: input.error }, 400);

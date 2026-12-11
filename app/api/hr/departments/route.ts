@@ -18,7 +18,7 @@ function cleanText(value: unknown, max: number) {
 
 export async function GET() {
   const access = await requireEmployeeRole(["HR"]);
-  if ("response" in access) return access.response;
+  if ("response" in access && access.response) return access.response;
 
   const { data, error } = await adminClient
     .from("departments")
@@ -35,7 +35,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const access = await requireEmployeeRole(["HR"]);
-  if ("response" in access) return access.response;
+  if ("response" in access && access.response) return access.response;
 
   let body: unknown;
   try {
