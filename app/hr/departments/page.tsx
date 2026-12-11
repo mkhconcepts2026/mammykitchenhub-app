@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import {
   Building2,
   Plus,
@@ -13,8 +12,6 @@ import {
 } from "lucide-react";
 
 export default function DepartmentsPage() {
-  const supabase = createClient();
-
   const [departments, setDepartments] = useState<any[]>([]);
   const [filtered, setFiltered] = useState<any[]>([]);
   const [search, setSearch] = useState("");
@@ -40,18 +37,19 @@ const [departmentDescription, setDepartmentDescription] = useState("");
   }, [search, departments]);
 
   async function loadDepartments() {
-    const { data, error } = await supabase
-      .from("departments")
-      .select("*")
-      .order("name");
-
-    if (error) {
-      console.error(error);
-      return;
+    try {
+      const response = await fetch("/api/hr/departments", { cache: "no-store" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("HR department load failed:", result.message);
+        return;
+      }
+      const data = Array.isArray(result.departments) ? result.departments : [];
+      setDepartments(data);
+      setFiltered(data);
+    } catch (error) {
+      console.error("HR department load failed:", error);
     }
-
-    setDepartments(data || []);
-    setFiltered(data || []);
   }
 
 async function saveDepartment() {
@@ -61,32 +59,23 @@ async function saveDepartment() {
     return;
   }
 
-  let error;
-
-  if (editingDepartment) {
-
-    ({ error } = await supabase
-      .from("departments")
-      .update({
+  const response = await fetch(
+    editingDepartment
+      ? `/api/hr/departments/${encodeURIComponent(editingDepartment.id)}`
+      : "/api/hr/departments",
+    {
+      method: editingDepartment ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
         name: departmentName,
         description: departmentDescription,
-      })
-      .eq("id", editingDepartment.id));
-
-  } else {
-
-    ({ error } = await supabase
-      .from("departments")
-      .insert({
-        name: departmentName,
-        description: departmentDescription,
-        status: "active",
-      }));
-
-  }
-
-  if (error) {
-    alert(error.message);
+      }),
+    },
+  );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    alert(result.message || "The department could not be saved.");
     return;
   }
 
@@ -245,16 +234,20 @@ async function saveDepartment() {
         ? "inactive"
         : "active";
 
-    const { error } = await supabase
-      .from("departments")
-      .update({
-        status: newStatus,
-      })
-      .eq("id", dept.id);
+    const response = await fetch(`/api/hr/departments/${encodeURIComponent(dept.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ status: newStatus }),
+    });
+    const result = await response.json().catch(() => ({}));
 
-    if (!error) {
-      loadDepartments();
+    if (!response.ok) {
+      alert(result.message || "The department status could not be changed.");
+      return;
     }
+
+    await loadDepartments();
   }}
   className="rounded-xl bg-red-50 p-2 hover:bg-red-100"
 >
