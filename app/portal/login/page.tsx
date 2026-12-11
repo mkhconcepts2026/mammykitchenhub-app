@@ -37,6 +37,17 @@ const ROLE_HOME: Record<string, string> = {
   RELATIONSHIP_MANAGER: "/manager",
 };
 
+function safeEmployeeDestination(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
+  const allowed = [
+    "/admin-dashboard", "/admin", "/hr", "/finance", "/support",
+    "/marketing-growth", "/territory-relationship-manager", "/manager",
+    "/zonal-manager-dashboard", "/vendor-hub-agent-dashboard",
+    "/employee/mfa/manage", "/employee/mfa/recovery",
+  ];
+  return allowed.some((prefix) => value === prefix || value.startsWith(prefix + "/")) ? value : null;
+}
+
 export default function EmployeeLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -96,7 +107,10 @@ export default function EmployeeLoginPage() {
         return;
       }
 
-      const destination = ROLE_HOME[role];
+      const requestedDestination = safeEmployeeDestination(new URLSearchParams(window.location.search).get("next"));
+      const destination = requestedDestination === "/employee/mfa/recovery" && !["ADMIN", "COO", "HR"].includes(role)
+        ? ROLE_HOME[role]
+        : requestedDestination ?? ROLE_HOME[role];
       if (!destination) {
         await supabase.auth.signOut();
         throw new Error("Your employee role does not have an assigned workspace. Please contact MKH Human Resources.");
@@ -204,9 +218,14 @@ export default function EmployeeLoginPage() {
           Access is granted only to active staff accounts with an assigned MKH employee
           role and a verified authenticator. If you need help, contact MKH Human Resources.
         </p>
-        <a href="/login" className="mt-5 inline-flex text-sm font-semibold text-orange-300 hover:text-orange-200">
-          Back to customer, vendor and rider login
-        </a>
+        <div className="mt-6 flex flex-wrap gap-4 text-sm font-semibold">
+          <a href="/employee/mfa/manage" className="text-orange-300 hover:text-orange-200">
+            Manage authenticator devices
+          </a>
+          <a href="/login" className="text-slate-300 hover:text-white">
+            Customer, vendor and rider login
+          </a>
+        </div>
       </div>
     </main>
   );
