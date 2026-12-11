@@ -22,6 +22,7 @@ const STAFF_PAGE_PREFIXES = [
   "/marketing-growth",
   "/territory-relationship-manager",
   "/manager",
+  "/manager-v3",
   "/zonal-manager-dashboard",
   "/vendor-hub-agent-dashboard",
 ];
@@ -64,7 +65,7 @@ function staffPageRoleAllowed(pathname: string, role: string) {
   if (isUnderPath(pathname, "/territory-relationship-manager")) {
     return ["TERRITORY", "ADMIN", "COO"].includes(role);
   }
-  if (isUnderPath(pathname, "/manager")) {
+  if (isUnderPath(pathname, "/manager") || isUnderPath(pathname, "/manager-v3")) {
     return ["RELATIONSHIP_MANAGER", "ADMIN", "COO"].includes(role);
   }
   if (isUnderPath(pathname, "/zonal-manager-dashboard")) {
@@ -313,6 +314,7 @@ export const config = {
     "/vendor-dashboard-v2/:path*",
     "/rider/:path*",
     "/manager/:path*",
+    "/manager-v3/:path*",
     "/admin/:path*",
     "/hr/:path*",
     "/finance/:path*",
