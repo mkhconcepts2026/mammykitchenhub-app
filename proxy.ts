@@ -125,6 +125,13 @@ function employeeApiError(message: string, status: number, code: string) {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+
+  // Manager V3 is retired. Keep its old route from exposing an unprotected
+  // legacy dashboard while the supported employee routes are secured.
+  if (isPathUnder(pathname, "/manager-v3")) {
+    return NextResponse.redirect(new URL("/portal/access-denied", request.url));
+  }
+
   const employeePage = isEmployeePage(pathname);
   const employeeApi = isEmployeeApi(pathname);
   const employeeMfaRoute = isEmployeeMfaRoute(pathname);
@@ -268,6 +275,23 @@ export async function proxy(request: NextRequest) {
 
   const role = accessRole.toLowerCase();
   const roleHome = dashboardForRole(accessRole, Boolean(profile.vendor_id));
+
+  // Legacy pages are still present in the repository. Redirect them to the
+  // supported dashboards so their old client-side access logic cannot diverge.
+  if (isPathUnder(pathname, "/vendor-dashboard")) {
+    if (role === "vendor" || Boolean(profile.vendor_id)) {
+      return redirectWithCookies(request, "/vendor-dashboard-v2", response);
+    }
+    return redirectWithCookies(request, roleHome, response);
+  }
+
+  if (isPathUnder(pathname, "/customer-dashboard")) {
+    if (role === "customer") {
+      return redirectWithCookies(request, "/dashboard", response);
+    }
+    return redirectWithCookies(request, roleHome, response);
+  }
+
   const isCustomerDashboard = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
   const isVendorDashboard =
     pathname === "/vendor-dashboard-v2" ||
@@ -310,6 +334,9 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/customer-dashboard/:path*",
+    "/vendor-dashboard/:path*",
+    "/manager-v3/:path*",
     "/vendor/:path*",
     "/vendor-dashboard-v2/:path*",
     "/rider/:path*",
