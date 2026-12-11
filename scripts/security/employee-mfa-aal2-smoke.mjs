@@ -76,11 +76,20 @@ async function main() {
     "Initial assurance: " + initialAssurance.currentLevel,
   );
 
-  const { error: hrRpcAtAal1Error } = await client.rpc("hr_list_pending_employee_approvals");
+  const aal1StaffRpc = role === "HR"
+    ? await client.rpc("hr_list_pending_employee_approvals")
+    : ["ADMIN", "COO"].includes(role)
+      ? await client.rpc("admin_list_employees_for_role_change")
+      : null;
+
+  if (!aal1StaffRpc) {
+    throw new Error("Run this smoke test with an authorised HR, Admin or COO QA employee account.");
+  }
+
   record(
-    "Staff approval RPC denied at AAL1",
-    Boolean(hrRpcAtAal1Error),
-    hrRpcAtAal1Error ? "Database rejected HR RPC before TOTP verification." : "HR RPC unexpectedly succeeded at AAL1.",
+    "Authorised staff RPC denied at AAL1",
+    Boolean(aal1StaffRpc.error),
+    aal1StaffRpc.error ? "Database rejected the role-appropriate staff RPC before TOTP verification." : "Staff RPC unexpectedly succeeded at AAL1.",
   );
 
   const { error: helperDirectError } = await client.rpc("mkh_assert_employee_aal2", {
@@ -170,6 +179,9 @@ async function main() {
   if (role === "HR") {
     const { error: hrRpcError } = await client.rpc("hr_list_pending_employee_approvals");
     record("HR approval RPC is callable at AAL2", !hrRpcError, hrRpcError?.message ?? "RPC returned successfully.");
+  } else {
+    const { error: adminRpcError } = await client.rpc("admin_list_employees_for_role_change");
+    record("Admin employee role-change RPC is callable at AAL2", !adminRpcError, adminRpcError?.message ?? "RPC returned successfully.");
   }
 
   const inScopeRiderId = process.env.MKH_QA_IN_SCOPE_RIDER_ID;
