@@ -341,22 +341,7 @@ const saveZone = async () => {
 
   try {
 
-    const {
-      data: existing,
-      error: existingError,
-    } = await supabase
-      .from("zones")
-      .select("id")
-      .eq(
-        "territory_id",
-        zoneTerritoryId
-      )
-      .ilike("name", name)
-      .maybeSingle();
-
-    if (existingError) {
-      console.error(
-        "Zone const response = await fetch("/api/admin/zones", {
+    const response = await fetch("/api/admin/zones", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
@@ -370,12 +355,34 @@ const saveZone = async () => {
     });
     const result = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      alert(result.message || "Unable to create Zone.");
+    if (!response.ok || result?.success !== true) {
+      alert(result?.message || "Unable to create Zone.");
       return;
     }
 
-ait supabase
+    await loadManagedZones();
+
+    setShowZoneModal(false);
+
+    alert(
+      "Zone created successfully."
+    );
+
+  } finally {
+
+    setSavingZone(false);
+
+  }
+};
+
+const [territories, setTerritories] = useState<any[]>([]);
+
+const loadTerritories = async () => {
+
+  const {
+    data,
+    error,
+  } = await supabase
     .from("territories")
     .select(`
       id,
@@ -437,7 +444,7 @@ const [territoryForm, setTerritoryForm] = useState({
 const [savingTerritory, setSavingTerritory] =
   useState(false);
 
-  const [managedZones, setManagedZones] =
+const [managedZones, setManagedZones] =
   useState<any[]>([]);
 
 const [zoneTerritoryId, setZoneTerritoryId] =
