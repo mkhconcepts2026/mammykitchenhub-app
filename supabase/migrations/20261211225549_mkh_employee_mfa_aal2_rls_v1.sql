@@ -2340,7 +2340,7 @@ DECLARE
     v_otp text;
 BEGIN
     
-    PERFORM public.mkh_assert_employee_aal2(ARRAY['ZONAL_MANAGER']::text[]);
+    PERFORM public.mkh_assert_employee_aal2(ARRAY['ZONAL_MANAGER', 'ZONE_MANAGER', 'ZM', 'ZONEMANAGER', 'ZONALMANAGER']::text[]);
 v_user_id := auth.uid();
 
     IF v_user_id IS NULL THEN
@@ -2356,8 +2356,7 @@ v_user_id := auth.uid();
     END IF;
 
     -- Require current Zonal Manager dashboard access.
-    IF public.current_effective_app_role()
-       IS DISTINCT FROM 'ZONAL_MANAGER' THEN
+    IF public.current_effective_app_role() NOT IN ('ZONAL_MANAGER', 'ZONE_MANAGER', 'ZM', 'ZONEMANAGER', 'ZONALMANAGER') THEN
         RAISE EXCEPTION
             'Only users with active Zonal Manager access may use this function';
     END IF;
@@ -2369,7 +2368,7 @@ v_user_id := auth.uid();
     JOIN public.employee_roles er ON er.id = e.role_id
     JOIN public.profiles p ON p.id = e.profile_id
     WHERE e.profile_id = v_user_id
-      AND upper(COALESCE(er.system_role, '')) = 'ZONAL_MANAGER'
+      AND upper(COALESCE(er.system_role, '')) IN ('ZONAL_MANAGER', 'ZONE_MANAGER', 'ZM', 'ZONEMANAGER', 'ZONALMANAGER')
       AND lower(COALESCE(er.status, '')) = 'active'
       AND lower(COALESCE(e.status, '')) = 'active'
       AND lower(COALESCE(e.employment_status, '')) = 'active'
