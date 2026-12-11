@@ -100,22 +100,13 @@ useEffect(() => {
 
 hasCheckedDraft.current = true;
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const response = await fetch("/api/hr/employee-drafts", {
+      cache: "no-store",
+    });
+    const result = await response.json().catch(() => ({}));
+    const data = result?.draft;
 
-    if (!user) return;
-
-    const { data, error } = await supabase
-      .from("employee_drafts")
-      .select("*")
-      .eq("created_by", user.id)
-      .eq("status", "draft")
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .single();
-
-    if (error || !data) return;
+    if (!response.ok || !data) return;
 
     const resume = window.confirm(
       "An incomplete employee onboarding was found.\n\nWould you like to resume it?"
@@ -1963,72 +1954,17 @@ Will be generated automatically
     <button
   onClick={async () => {
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const response = await fetch("/api/hr/employee-drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ step, form_data: formData }),
+    });
+    const result = await response.json().catch(() => ({}));
 
-    if (!user) {
-      alert("You must be logged in.");
-      return;
-    }
-
-   // --------------------------------------
-// CHECK IF A DRAFT ALREADY EXISTS
-// --------------------------------------
-
-const { data: existingDraft } =
-  await supabase
-    .from("employee_drafts")
-    .select("id")
-    .eq("created_by", user.id)
-    .eq("status", "draft")
-    .maybeSingle();
-
-let error;
-
-if (existingDraft) {
-
-  ({ error } = await supabase
-
-    .from("employee_drafts")
-
-    .update({
-
-      step,
-
-      form_data: formData,
-
-      updated_at: new Date(),
-
-    })
-
-    .eq("id", existingDraft.id));
-
-}
-
-else {
-
-  ({ error } = await supabase
-
-    .from("employee_drafts")
-
-    .insert({
-
-      created_by: user.id,
-
-      step,
-
-      form_data: formData,
-
-      status: "draft",
-
-    }));
-
-}
-
-    if (error) {
-      console.error(error);
-      alert("Unable to save draft.");
+    if (!response.ok || result?.success !== true) {
+      console.error("Employee draft save failed:", result);
+      alert(result?.message || "Unable to save draft.");
       return;
     }
 
