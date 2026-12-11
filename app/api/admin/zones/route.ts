@@ -14,7 +14,7 @@ const text = (value: unknown, max: number) => typeof value === "string" ? value.
 
 export async function POST(request: Request) {
   const access = await requireEmployeeRole(["ADMIN", "COO"]);
-  if ("response" in access) return access.response;
+  if ("response" in access && access.response) return access.response;
 
   let body: unknown;
   try { body = await request.json(); }

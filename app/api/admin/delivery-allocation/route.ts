@@ -53,7 +53,7 @@ function errorResponse(message: string, status = 400) {
 
 export async function GET() {
   const context = await getAdminClients();
-  if ("response" in context) return context.response;
+  if ("response" in context && context.response) return context.response;
 
   const { adminClient } = context;
 
@@ -116,7 +116,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const context = await getAdminClients();
-  if ("response" in context) return context.response;
+  if ("response" in context && context.response) return context.response;
 
   const { adminClient, authUser } = context;
   let body: any;
