@@ -57,6 +57,10 @@ function isEmployeeMfaRoute(pathname: string) {
   return isPathUnder(pathname, "/employee/mfa");
 }
 
+function isEmployeeMfaPreAuthRoute(pathname: string) {
+  return pathname === "/employee/mfa/setup" || pathname === "/employee/mfa/challenge";
+}
+
 function employeePageRoleAllowed(pathname: string, role: string) {
   if (isPathUnder(pathname, "/admin-dashboard") || isPathUnder(pathname, "/admin")) {
     return ["ADMIN", "COO"].includes(role);
@@ -124,6 +128,7 @@ export async function proxy(request: NextRequest) {
   const employeePage = isEmployeePage(pathname);
   const employeeApi = isEmployeeApi(pathname);
   const employeeMfaRoute = isEmployeeMfaRoute(pathname);
+  const employeeMfaPreAuthRoute = isEmployeeMfaPreAuthRoute(pathname);
 
   // Rider registration is public. The onboarding form itself requires a
   // signed-in account and is handled by the role checks below.
@@ -215,7 +220,7 @@ export async function proxy(request: NextRequest) {
 
     // The enrollment/challenge pages are the only employee routes that may
     // be reached before AAL2. They still require a valid active employee role.
-    if (!employeeMfaRoute) {
+    if (!employeeMfaPreAuthRoute) {
       const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] =
         await Promise.all([
           supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
@@ -229,13 +234,13 @@ export async function proxy(request: NextRequest) {
         return redirectWithCookies(request, "/login?account=mfa-check-failed", response);
       }
 
-      const hasVerifiedTotp = (factors.totp ?? []).some(
+      const verifiedTotpCount = (factors.totp ?? []).filter(
         (factor) => factor.status === "verified",
-      );
+      ).length;
 
       const nextPath = encodeURIComponent(pathname + request.nextUrl.search);
 
-      if (!hasVerifiedTotp) {
+      if (verifiedTotpCount === 0) {
         if (employeeApi) {
           return employeeApiError("Set up an authenticator before using employee services.", 428, "MFA_SETUP_REQUIRED");
         }
@@ -247,6 +252,16 @@ export async function proxy(request: NextRequest) {
           return employeeApiError("Complete your authenticator check before using employee services.", 428, "MFA_CHALLENGE_REQUIRED");
         }
         return redirectWithCookies(request, `/employee/mfa/challenge?next=${nextPath}`, response);
+      }
+
+      // JavaScript Supabase Auth does not expose recovery codes. Require two
+      // independently stored TOTP factors before allowing employee access.
+      // The manage page itself remains behind AAL2.
+      if (verifiedTotpCount < 2 && pathname !== "/employee/mfa/manage") {
+        if (employeeApi) {
+          return employeeApiError("Register a second authenticator before using employee services.", 428, "MFA_BACKUP_FACTOR_REQUIRED");
+        }
+        return redirectWithCookies(request, `/employee/mfa/manage?next=${nextPath}`, response);
       }
     }
   }

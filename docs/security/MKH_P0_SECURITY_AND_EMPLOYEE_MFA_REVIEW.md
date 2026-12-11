@@ -27,7 +27,7 @@ These items remain documented and must not be forgotten. They are not part of th
 - Allow pre-AAL2 access only to the employee MFA setup and challenge pages, after verifying the active effective employee role.
 - Do not require employee MFA for customer, vendor, or rider accounts.
 - Use Supabase Auth's supported `enroll`, `listFactors`, `challenge`, `verify`, and `getAuthenticatorAssuranceLevel` APIs.
-- No recovery codes are available in the current Supabase MFA JavaScript API. Before universal enforcement, MKH must approve a controlled lost-device process. Prefer enrolling a second authenticator on a separate device where possible; otherwise require documented identity verification and two-person approval before removing a lost factor, revoking sessions, and forcing re-enrolment.
+- The current Supabase JavaScript MFA reference says recovery codes are not supported; it supports up to 10 TOTP factors. The review branch now requires two verified factors and provides a second-device enrollment screen. Self-service factor removal is not provided. If both devices are lost, require documented identity verification and two-person approval before an authorised recovery reset, session revocation, and re-enrolment.
 
 ## Current code changes in this branch
 

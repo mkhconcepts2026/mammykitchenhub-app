@@ -169,7 +169,13 @@ export default function EmployeeMfaSetupPage() {
         throw new Error("The authenticator was enrolled, but the session has not reached the required security level. Sign in again.");
       }
 
-      router.replace(destination);
+      // First factor is verified. Require a second, separately stored
+      // authenticator before opening the employee dashboard.
+      setQrCode("");
+      setSecret("");
+      setFactorId("");
+      setCode("");
+      router.replace(`/employee/mfa/manage?next=${encodeURIComponent(destination)}`);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authenticator verification failed.");
