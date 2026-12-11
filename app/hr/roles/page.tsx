@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import {
   ShieldCheck,
   Plus,
@@ -13,8 +12,6 @@ import {
 } from "lucide-react";
 
 export default function EmployeeRolesPage() {
-  const supabase = createClient();
-
   const [roles, setRoles] = useState<any[]>([]);
   const [filtered, setFiltered] = useState<any[]>([]);
   const [search, setSearch] = useState("");
@@ -53,40 +50,26 @@ async function saveRole() {
 
   }
 
-  let error;
+  const endpoint = editingRole
+    ? `/api/hr/roles/${encodeURIComponent(editingRole.id)}`
+    : "/api/hr/roles";
 
-  if (editingRole) {
+  const response = await fetch(endpoint, {
+    method: editingRole ? "PATCH" : "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({
+      name: roleName,
+      description: roleDescription,
+      dashboard,
+      system_role: systemRole,
+    }),
+  });
 
-    ({ error } = await supabase
-      .from("employee_roles")
-      .update({
-        name: roleName,
-        description: roleDescription,
-        dashboard,
-        system_role: systemRole,
-      })
-      .eq("id", editingRole.id));
-
-  } else {
-
-    ({ error } = await supabase
-      .from("employee_roles")
-      .insert({
-        name: roleName,
-        description: roleDescription,
-        dashboard,
-        system_role: systemRole,
-        status: "active",
-      }));
-
-  }
-
-  if (error) {
-
-    alert(error.message);
-
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    alert(result.message || "The role catalogue could not be updated.");
     return;
-
   }
 
   setRoleName("");
@@ -106,18 +89,19 @@ async function saveRole() {
 }
 
   async function loadRoles() {
-    const { data, error } = await supabase
-      .from("employee_roles")
-      .select("*")
-      .order("name");
-
-    if (error) {
-      console.error(error);
-      return;
+    try {
+      const response = await fetch("/api/hr/roles", { cache: "no-store" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("HR role catalogue load failed:", result.message);
+        return;
+      }
+      const data = Array.isArray(result.roles) ? result.roles : [];
+      setRoles(data);
+      setFiltered(data);
+    } catch (error) {
+      console.error("HR role catalogue load failed:", error);
     }
-
-    setRoles(data || []);
-    setFiltered(data || []);
   }
 
   return (
@@ -280,20 +264,16 @@ async function saveRole() {
     const newStatus =
       role.status === "active" ? "inactive" : "active";
 
-    console.log("Role ID:", role.id);
-    console.log("Changing to:", newStatus);
+    const response = await fetch(`/api/hr/roles/${encodeURIComponent(role.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ status: newStatus }),
+    });
+    const result = await response.json().catch(() => ({}));
 
-    const { data, error } = await supabase
-      .from("employee_roles")
-      .update({ status: newStatus })
-      .eq("id", role.id)
-      .select();
-
-    console.log("Result:", data);
-    console.log("Error:", error);
-
-    if (error) {
-      alert(error.message);
+    if (!response.ok) {
+      alert(result.message || "The role status could not be updated.");
       return;
     }
 
