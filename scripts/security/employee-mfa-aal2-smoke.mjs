@@ -76,6 +76,22 @@ async function main() {
     "Initial assurance: " + initialAssurance.currentLevel,
   );
 
+  const { error: hrRpcAtAal1Error } = await client.rpc("hr_list_pending_employee_approvals");
+  record(
+    "Staff approval RPC denied at AAL1",
+    Boolean(hrRpcAtAal1Error),
+    hrRpcAtAal1Error ? "Database rejected HR RPC before TOTP verification." : "HR RPC unexpectedly succeeded at AAL1.",
+  );
+
+  const { error: helperDirectError } = await client.rpc("mkh_assert_employee_aal2", {
+    p_allowed_roles: ["HR", "ADMIN", "COO"],
+  });
+  record(
+    "Internal AAL2 helper is not directly callable",
+    Boolean(helperDirectError),
+    helperDirectError ? "Internal helper execution is denied to authenticated users." : "Internal helper was directly callable.",
+  );
+
   await queryNoRowsAtAal1(
     "Employee register hidden at AAL1",
     client.from("employees").select("id").limit(5),
