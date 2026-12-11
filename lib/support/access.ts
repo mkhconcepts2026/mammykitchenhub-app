@@ -14,7 +14,7 @@ export async function getSupportAccess(): Promise<
   { access: SupportAccess; response?: never } | { access?: never; response: NextResponse }
 > {
   const result = await requireEmployeeRole(["SUPPORT", "ADMIN", "COO"]);
-  if ("response" in result) return { response: result.response };
+  if ("response" in result && result.response) return { response: result.response };
 
   const { data: profile, error: profileError } = await result.supabase
     .from("profiles")

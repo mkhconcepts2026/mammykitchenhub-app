@@ -14,7 +14,7 @@ export async function getMarketingAccess(): Promise<
   { access: MarketingAccess; response?: never } | { access?: never; response: NextResponse }
 > {
   const result = await requireEmployeeRole(["GROWTH", "ADMIN", "COO", "EXECUTIVE"]);
-  if ("response" in result) return { response: result.response };
+  if ("response" in result && result.response) return { response: result.response };
 
   const { data: profile, error: profileError } = await result.supabase
     .from("profiles")
