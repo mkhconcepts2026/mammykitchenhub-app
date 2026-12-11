@@ -200,7 +200,8 @@ export default function EmployeeMfaChallengePage() {
         </div>
         <h1 className="text-3xl font-bold">Verify it’s you</h1>
         <p className="mt-3 text-sm leading-6 text-slate-300">
-          Open your authenticator app and enter the current six-digit code to continue
+          Open Google Authenticator, Microsoft Authenticator or another app that
+          supports standard TOTP codes. Enter the current six-digit code to continue
           to your MKH employee workspace.
         </p>
 
