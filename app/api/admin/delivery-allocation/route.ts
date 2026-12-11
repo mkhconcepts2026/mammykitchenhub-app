@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import type { User, SupabaseClient } from "@supabase/supabase-js";
 import { requireEmployeeRole } from "@/lib/server/employee-security";
 
 export const runtime = "nodejs";
@@ -23,28 +24,33 @@ const ALLOCATION_ROLES: AllocationRole[] = [
 ];
 
 
-async function getAdminClients() {
+type AdminClientContext =
+  | { ok: true; authUser: User; adminClient: SupabaseClient }
+  | { ok: false; response: NextResponse };
+
+async function getAdminClients(): Promise<AdminClientContext> {
   const access = await requireEmployeeRole(["ADMIN", "COO"]);
-  if ("response" in access) {
-    return { response: access.response } as const;
+  if ("response" in access && access.response) {
+    return { ok: false, response: access.response };
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceRoleKey) {
     return {
+      ok: false,
       response: NextResponse.json(
         { error: "Server Supabase environment is incomplete." },
         { status: 500 },
       ),
-    } as const;
+    };
   }
 
   const adminClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  return { authUser: access.user, adminClient } as const;
+  return { ok: true, authUser: access.user, adminClient };
 }
 
 function errorResponse(message: string, status = 400) {
@@ -53,7 +59,7 @@ function errorResponse(message: string, status = 400) {
 
 export async function GET() {
   const context = await getAdminClients();
-  if ("response" in context && context.response) return context.response;
+  if (!context.ok) return context.response;
 
   const { adminClient } = context;
 
