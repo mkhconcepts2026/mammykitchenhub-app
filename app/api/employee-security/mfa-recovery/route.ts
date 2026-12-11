@@ -122,12 +122,14 @@ export async function GET() {
   return json({
     success: true,
     requests,
-    employees: employeeRows.map((employee: any) => ({
-      id: employee.id,
-      employee_number: employee.employee_number,
-      name: [employee.first_name, employee.last_name].filter(Boolean).join(" ").trim() || "MKH employee",
-      email: employee.email,
-    })),
+    employees: employeeRows
+      .filter((employee: any) => employee.profile_id !== reviewer.actorId)
+      .map((employee: any) => ({
+        id: employee.id,
+        employee_number: employee.employee_number,
+        name: [employee.first_name, employee.last_name].filter(Boolean).join(" ").trim() || "MKH employee",
+        email: employee.email,
+      })),
     actor: { role: reviewer.role },
   });
 }
@@ -206,12 +208,21 @@ export async function POST(request: Request) {
       }, conflict ? 409 : 500);
     }
 
-    await writeAudit(
+    const requestAuditSaved = await writeAudit(
       employee.id,
       reviewer.actorId,
       "mfa_recovery_requested",
       "A two-person employee authenticator recovery request was submitted. Request ID: " + recovery.id,
     );
+
+    if (!requestAuditSaved) {
+      await adminClient.from("employee_mfa_recovery_requests").update({
+        status: "failed",
+        last_error_code: "audit_write_failed",
+        updated_at: new Date().toISOString(),
+      }).eq("id", recovery.id);
+      return json({ success: false, message: "The request was saved but its security audit event could not be recorded. Contact MKH Support before approving it." }, 503);
+    }
 
     return json({ success: true, requestId: recovery.id, message: "Recovery request submitted. A different authorised HR/Admin/COO reviewer must approve it." });
   }
@@ -297,6 +308,21 @@ export async function POST(request: Request) {
     const { data: claimed, error: claimError } = await claimQuery.select("id").maybeSingle();
     if (claimError || !claimed) {
       return json({ success: false, message: "Another reviewer is handling this request. Refresh and try again later." }, 409);
+    }
+
+    const approvalAuditSaved = await writeAudit(
+      existing.employee_id,
+      reviewer.actorId,
+      "mfa_recovery_approved",
+      "A separate authorised reviewer approved employee authenticator recovery. Request ID: " + requestId,
+    );
+    if (!approvalAuditSaved) {
+      await adminClient.from("employee_mfa_recovery_requests").update({
+        status: "failed",
+        last_error_code: "audit_write_failed",
+        updated_at: new Date().toISOString(),
+      }).eq("id", requestId);
+      return json({ success: false, message: "The approval audit event could not be written. No authenticator factor was removed." }, 503);
     }
 
     const adminMfa = (adminClient.auth.admin as any).mfa;
