@@ -316,7 +316,7 @@ BEGIN
             FROM public.orders o
             WHERE o.rider_id = p_rider_id
               AND (o.territory_id = ta.territory_id OR o.zone_id = z.id)
-              AND lower(COALESCE(o.status, '')) IN ('assigned', 'picked_up')
+              AND lower(COALESCE(o.status, '')) IN ('assigned', 'accepted', 'picked_up')
           )
         )
     );
@@ -362,7 +362,7 @@ BEGIN
             FROM public.orders o
             WHERE o.rider_id = p_rider_id
               AND o.zone_id = z.id
-              AND lower(COALESCE(o.status, '')) IN ('assigned', 'picked_up')
+              AND lower(COALESCE(o.status, '')) IN ('assigned', 'accepted', 'picked_up')
           )
         )
     );
@@ -394,7 +394,7 @@ BEGIN
       JOIN public.orders o
         ON o.vendor_id = vha.vendor_id
        AND o.rider_id = p_rider_id
-       AND lower(COALESCE(o.status, '')) IN ('assigned', 'picked_up')
+       AND lower(COALESCE(o.status, '')) IN ('assigned', 'accepted', 'picked_up')
       WHERE e.profile_id = v_actor
         AND lower(COALESCE(e.status, '')) = 'active'
         AND lower(COALESCE(e.employment_status, '')) = 'active'
