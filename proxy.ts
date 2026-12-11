@@ -6,6 +6,83 @@ function normaliseRole(value: unknown) {
   return String(value ?? "").trim().toLowerCase();
 }
 
+const STAFF_ACCESS_ROLES = new Set([
+  "ADMIN", "COO", "EXECUTIVE", "OPERATIONS", "DIVISION", "HR", "FINANCE",
+  "TERRITORY", "ZONAL_MANAGER", "VENDOR_HUB_AGENT", "SUPPORT", "GROWTH",
+  "RELATIONSHIP_MANAGER", "ZM", "ZONE_MANAGER", "ZONEMANAGER", "ZONALMANAGER",
+  "VHA", "VENDORHUBAGENT",
+]);
+
+const STAFF_PAGE_PREFIXES = [
+  "/admin-dashboard",
+  "/admin",
+  "/hr",
+  "/finance",
+  "/support",
+  "/marketing-growth",
+  "/territory-relationship-manager",
+  "/manager",
+  "/zonal-manager-dashboard",
+  "/vendor-hub-agent-dashboard",
+];
+
+const STAFF_API_PREFIXES = [
+  "/api/admin",
+  "/api/hr",
+  "/api/support",
+  "/api/marketing-growth",
+  "/api/zm",
+  "/api/vha",
+];
+
+function isUnderPath(pathname: string, prefix: string) {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function matchesAnyPath(pathname: string, prefixes: string[]) {
+  return prefixes.some((prefix) => isUnderPath(pathname, prefix));
+}
+
+function isEmployeeMfaRoute(pathname: string) {
+  return isUnderPath(pathname, "/employee/mfa");
+}
+
+function isEmployeeMfaPreAuthRoute(pathname: string) {
+  return pathname === "/employee/mfa/setup" || pathname === "/employee/mfa/challenge";
+}
+
+function staffPageRoleAllowed(pathname: string, role: string) {
+  if (isUnderPath(pathname, "/admin-dashboard") || isUnderPath(pathname, "/admin")) {
+    return ["ADMIN", "COO", "EXECUTIVE", "OPERATIONS", "DIVISION"].includes(role);
+  }
+  if (isUnderPath(pathname, "/hr")) return role === "HR";
+  if (isUnderPath(pathname, "/finance")) return ["FINANCE", "ADMIN", "COO"].includes(role);
+  if (isUnderPath(pathname, "/support")) return ["SUPPORT", "ADMIN", "COO"].includes(role);
+  if (isUnderPath(pathname, "/marketing-growth")) {
+    return ["GROWTH", "ADMIN", "COO", "EXECUTIVE"].includes(role);
+  }
+  if (isUnderPath(pathname, "/territory-relationship-manager")) {
+    return ["TERRITORY", "ADMIN", "COO"].includes(role);
+  }
+  if (isUnderPath(pathname, "/manager")) {
+    return ["RELATIONSHIP_MANAGER", "ADMIN", "COO"].includes(role);
+  }
+  if (isUnderPath(pathname, "/zonal-manager-dashboard")) {
+    return ["ZONAL_MANAGER", "ZONE_MANAGER", "ZM", "ZONEMANAGER", "ZONALMANAGER", "ADMIN", "COO"].includes(role);
+  }
+  if (isUnderPath(pathname, "/vendor-hub-agent-dashboard")) {
+    return ["VENDOR_HUB_AGENT", "VENDORHUBAGENT", "VHA"].includes(role);
+  }
+  return false;
+}
+
+function mfaApiResponse(code: string, message: string, status: number) {
+  return NextResponse.json(
+    { success: false, code, message },
+    { status, headers: { "Cache-Control": "no-store, private" } },
+  );
+}
+
 function dashboardForRole(role: string, hasVendorId: boolean) {
   if (role === "rider_applicant") return "/rider/onboarding";
   if (role === "rider") return "/rider-dashboard";
@@ -79,6 +156,9 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
+    if (matchesAnyPath(pathname, STAFF_API_PREFIXES)) {
+      return mfaApiResponse("AUTH_REQUIRED", "Please sign in to access this employee service.", 401);
+    }
     const next = encodeURIComponent(pathname + request.nextUrl.search);
     return redirectWithCookies(request, `/login?next=${next}`, response);
   }
@@ -90,6 +170,9 @@ export async function proxy(request: NextRequest) {
     .maybeSingle();
 
   if (profileError || !profile) {
+    if (matchesAnyPath(pathname, STAFF_API_PREFIXES)) {
+      return mfaApiResponse("PROFILE_REQUIRED", "An active MKH account is required.", 403);
+    }
     return redirectWithCookies(request, "/login?account=profile-required", response);
   }
 
@@ -97,7 +180,71 @@ export async function proxy(request: NextRequest) {
   const status = normaliseRole(profile.status);
   if (status !== "active") {
     await supabase.auth.signOut();
+    if (matchesAnyPath(pathname, STAFF_API_PREFIXES)) {
+      return mfaApiResponse("ACCOUNT_INACTIVE", "This account is not active.", 403);
+    }
     return redirectWithCookies(request, "/login?account=inactive", response);
+  }
+
+  // Staff dashboards and their privileged API namespaces require Supabase
+  // Auth TOTP MFA at AAL2. The enrollment/challenge screens are the only
+  // pre-AAL2 staff routes and still require an active effective employee role.
+  const employeeMfaRoute = isEmployeeMfaRoute(pathname);
+  const employeePage = matchesAnyPath(pathname, STAFF_PAGE_PREFIXES);
+  const employeeApi = matchesAnyPath(pathname, STAFF_API_PREFIXES);
+
+  if (employeeMfaRoute || employeePage || employeeApi) {
+    const { data: effectiveRole, error: effectiveRoleError } =
+      await supabase.rpc("current_effective_app_role");
+    const staffRole = String(effectiveRole ?? "").trim().toUpperCase();
+
+    if (effectiveRoleError || !STAFF_ACCESS_ROLES.has(staffRole)) {
+      if (employeeApi) {
+        return mfaApiResponse("EMPLOYEE_ACCESS_REQUIRED", "An active employee dashboard assignment is required.", 403);
+      }
+      return redirectWithCookies(request, "/portal/access-denied", response);
+    }
+
+    if (employeePage && !staffPageRoleAllowed(pathname, staffRole)) {
+      return redirectWithCookies(request, "/portal/access-denied", response);
+    }
+
+    if (isEmployeeMfaPreAuthRoute(pathname)) {
+      return response;
+    }
+
+    const [{ data: factors, error: factorsError }, { data: assurance, error: assuranceError }] =
+      await Promise.all([
+        supabase.auth.mfa.listFactors(),
+        supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+      ]);
+
+    if (factorsError || assuranceError || !factors || !assurance) {
+      if (employeeApi) {
+        return mfaApiResponse("MFA_CHECK_UNAVAILABLE", "Employee MFA could not be verified. Please sign in again.", 503);
+      }
+      return redirectWithCookies(request, "/portal/access-denied?security=mfa-check-unavailable", response);
+    }
+
+    const hasVerifiedTotp = (factors.totp ?? []).some(
+      (factor) => factor.status === "verified",
+    );
+
+    if (!hasVerifiedTotp) {
+      if (employeeApi) {
+        return mfaApiResponse("TOTP_SETUP_REQUIRED", "Register and verify your MKH employee authenticator before continuing.", 428);
+      }
+      const next = encodeURIComponent(pathname + request.nextUrl.search);
+      return redirectWithCookies(request, `/employee/mfa/setup?next=${next}`, response);
+    }
+
+    if (assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+      if (employeeApi) {
+        return mfaApiResponse("TOTP_REQUIRED", "Verify your authenticator code before using this employee service.", 428);
+      }
+      const next = encodeURIComponent(pathname + request.nextUrl.search);
+      return redirectWithCookies(request, `/employee/mfa/challenge?next=${next}`, response);
+    }
   }
 
   const roleHome = dashboardForRole(role, Boolean(profile.vendor_id));
@@ -153,6 +300,15 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/customer-dashboard/:path*",
+    "/admin-dashboard/:path*",
+    "/employee/mfa/:path*",
+    "/api/admin/:path*",
+    "/api/hr/:path*",
+    "/api/support/:path*",
+    "/api/marketing-growth/:path*",
+    "/api/zm/:path*",
+    "/api/vha/:path*",
     "/vendor/:path*",
     "/vendor-dashboard-v2/:path*",
     "/rider/:path*",
