@@ -51,13 +51,11 @@ useEffect(() => {
 
     }
 
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
+    const { data: effectiveRole, error: roleError } = await supabase.rpc(
+      "current_effective_app_role"
+    );
 
-    if (error || profile?.role !== "HR") {
+    if (roleError || String(effectiveRole ?? "").trim().toUpperCase() !== "HR") {
 
       router.replace("/login");
 

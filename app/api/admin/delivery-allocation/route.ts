@@ -66,14 +66,11 @@ async function getAdminClients() {
 
   // Read the role through the signed-in user's session before using the
   // service-role client. Never trust a role supplied by the browser.
-  const { data: profile, error: profileError } = await authClient
-    .from("profiles")
-    .select("role")
-    .eq("id", userData.user.id)
-    .maybeSingle();
+  const { data: effectiveRole, error: roleError } =
+    await authClient.rpc("current_effective_app_role");
 
-  const role = String(profile?.role ?? "").toUpperCase();
-  if (profileError || !["ADMIN", "COO"].includes(role)) {
+  const role = String(effectiveRole ?? "").trim().toUpperCase();
+  if (roleError || !["ADMIN", "COO"].includes(role)) {
     return {
       response: NextResponse.json({ error: "Administrator access required." }, { status: 403 }),
     } as const;

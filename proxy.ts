@@ -57,6 +57,28 @@ function isEmployeeMfaRoute(pathname: string) {
   return isPathUnder(pathname, "/employee/mfa");
 }
 
+function employeePageRoleAllowed(pathname: string, role: string) {
+  if (isPathUnder(pathname, "/admin-dashboard") || isPathUnder(pathname, "/admin")) {
+    return ["ADMIN", "COO"].includes(role);
+  }
+  if (isPathUnder(pathname, "/hr")) return role === "HR";
+  if (isPathUnder(pathname, "/finance")) return ["FINANCE", "ADMIN", "COO"].includes(role);
+  if (isPathUnder(pathname, "/support")) return ["SUPPORT", "ADMIN", "COO"].includes(role);
+  if (isPathUnder(pathname, "/marketing-growth")) {
+    return ["GROWTH", "ADMIN", "COO", "EXECUTIVE"].includes(role);
+  }
+  if (isPathUnder(pathname, "/territory-relationship-manager")) {
+    return ["TERRITORY", "ADMIN", "COO"].includes(role);
+  }
+  if (isPathUnder(pathname, "/manager")) {
+    return ["RELATIONSHIP_MANAGER", "ADMIN", "COO"].includes(role);
+  }
+  if (isPathUnder(pathname, "/zonal-manager-dashboard")) {
+    return ["ZONAL_MANAGER", "ADMIN", "COO"].includes(role);
+  }
+  return true;
+}
+
 function dashboardForRole(role: string, hasVendorId: boolean) {
   if (role === "RIDER_APPLICANT") return "/rider/onboarding";
   if (role === "RIDER") return "/rider-dashboard";
@@ -187,6 +209,10 @@ export async function proxy(request: NextRequest) {
     }
     accessRole = resolvedRole;
 
+    if (employeePage && !employeePageRoleAllowed(pathname, resolvedRole)) {
+      return redirectWithCookies(request, "/portal/access-denied", response);
+    }
+
     // The enrollment/challenge pages are the only employee routes that may
     // be reached before AAL2. They still require a valid active employee role.
     if (!employeeMfaRoute) {
@@ -273,7 +299,6 @@ export const config = {
     "/vendor-dashboard-v2/:path*",
     "/rider/:path*",
     "/manager/:path*",
-    "/manager-v3/:path*",
     "/admin/:path*",
     "/admin-dashboard/:path*",
     "/hr/:path*",
