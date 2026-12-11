@@ -232,46 +232,23 @@ const saveTerritory = async () => {
 
   try {
 
-    const { data: existing } = await supabase
-      .from("territories")
-      .select("id")
-      .eq("lga_id", selectedTerritoryLgaId)
-      .ilike("name", name)
-      .maybeSingle();
-
-    if (existing) {
-      alert(
-        "A Territory with this name already exists in the selected LGA."
-      );
-
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from("territories")
-      .insert({
+    const response = await fetch("/api/admin/territories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
         lga_id: selectedTerritoryLgaId,
         name,
-        description:
-          territoryForm.description.trim() || null,
+        description: territoryForm.description.trim(),
         max_vendors: maxVendors,
         max_riders: maxRiders,
         is_active: territoryForm.isActive,
-      })
-      .select()
-      .single();
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
 
-    if (error) {
-      console.error(
-        "Territory creation error:",
-        error
-      );
-
-      alert(
-        error.message ||
-        "Unable to create Territory."
-      );
-
+    if (!response.ok) {
+      alert(result.message || "Unable to create Territory.");
       return;
     }
 
@@ -379,81 +356,26 @@ const saveZone = async () => {
 
     if (existingError) {
       console.error(
-        "Zone duplicate check error:",
-        existingError
-      );
-
-      alert(
-        "Unable to validate Zone."
-      );
-
-      return;
-    }
-
-    if (existing) {
-      alert(
-        "A Zone with this name already exists in this Territory."
-      );
-
-      return;
-    }
-
-    const {
-      data,
-      error,
-    } = await supabase
-      .from("zones")
-      .insert({
-        territory_id:
-          zoneTerritoryId,
+        "Zone const response = await fetch("/api/admin/zones", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        territory_id: zoneTerritoryId,
         name,
-        code: code || null,
-        description:
-          zoneForm.description.trim() ||
-          null,
-        is_active:
-          zoneForm.isActive,
-      })
-      .select()
-      .single();
+        code,
+        description: zoneForm.description.trim(),
+        is_active: zoneForm.isActive,
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
 
-    if (error) {
-      console.error(
-        "Zone creation error:",
-        error
-      );
-
-      alert(
-        error.message ||
-        "Unable to create Zone."
-      );
-
+    if (!response.ok) {
+      alert(result.message || "Unable to create Zone.");
       return;
     }
 
-    await loadManagedZones();
-
-    setShowZoneModal(false);
-
-    alert(
-      "Zone created successfully."
-    );
-
-  } finally {
-
-    setSavingZone(false);
-
-  }
-};
-
-const [territories, setTerritories] = useState<any[]>([]);
-
-const loadTerritories = async () => {
-
-  const {
-    data,
-    error,
-  } = await supabase
+ait supabase
     .from("territories")
     .select(`
       id,
