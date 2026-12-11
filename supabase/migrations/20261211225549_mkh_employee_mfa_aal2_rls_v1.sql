@@ -311,6 +311,13 @@ BEGIN
               AND zv.status = 'active'
               AND zv.unassigned_at IS NULL
           )
+          OR EXISTS (
+            SELECT 1
+            FROM public.orders o
+            WHERE o.rider_id = p_rider_id
+              AND (o.territory_id = ta.territory_id OR o.zone_id = z.id)
+              AND lower(COALESCE(o.status, '')) IN ('assigned', 'picked_up')
+          )
         )
     );
   END IF;
@@ -350,6 +357,13 @@ BEGIN
               AND zv.status = 'active'
               AND zv.unassigned_at IS NULL
           )
+          OR EXISTS (
+            SELECT 1
+            FROM public.orders o
+            WHERE o.rider_id = p_rider_id
+              AND o.zone_id = z.id
+              AND lower(COALESCE(o.status, '')) IN ('assigned', 'picked_up')
+          )
         )
     );
   END IF;
@@ -367,6 +381,20 @@ BEGIN
        AND vr.rider_id = p_rider_id
        AND vr.status = 'active'
        AND vr.unassigned_at IS NULL
+      WHERE e.profile_id = v_actor
+        AND lower(COALESCE(e.status, '')) = 'active'
+        AND lower(COALESCE(e.employment_status, '')) = 'active'
+    ) OR EXISTS (
+      SELECT 1
+      FROM public.employees e
+      JOIN public.vendor_hub_agent_assignments vha
+        ON vha.employee_id = e.id
+       AND vha.status = 'active'
+       AND vha.deactivated_at IS NULL
+      JOIN public.orders o
+        ON o.vendor_id = vha.vendor_id
+       AND o.rider_id = p_rider_id
+       AND lower(COALESCE(o.status, '')) IN ('assigned', 'picked_up')
       WHERE e.profile_id = v_actor
         AND lower(COALESCE(e.status, '')) = 'active'
         AND lower(COALESCE(e.employment_status, '')) = 'active'
@@ -436,6 +464,10 @@ CREATE INDEX IF NOT EXISTS idx_mkh_vendor_riders_active_vendor_rider
   ON public.vendor_riders(vendor_id, rider_id)
   WHERE status = 'active' AND unassigned_at IS NULL;
 
+CREATE INDEX IF NOT EXISTS idx_mkh_active_rider_orders_zone_territory
+  ON public.orders(rider_id, zone_id, territory_id, status)
+  WHERE rider_id IS NOT NULL;
+
 -- MFA recovery requests are server-managed and require two distinct authorised
 -- staff members. Authenticated browser clients cannot read or write this table.
 CREATE TABLE IF NOT EXISTS public.employee_mfa_recovery_requests (
@@ -487,6 +519,16 @@ GRANT ALL ON TABLE public.employee_mfa_recovery_requests TO service_role;
 
 COMMENT ON TABLE public.employee_mfa_recovery_requests IS
   'Audited, two-person HR/Admin process for resetting all employee TOTP factors after the employee loses every registered authenticator. Managed only by trusted server-side code.';
+
+-- This helper is called by the rider_earnings INSERT RLS policy.
+-- Keep it available to authenticated vendors but remove anonymous execution
+-- and pin its SECURITY DEFINER search_path.
+ALTER FUNCTION public.can_vendor_insert_rider_earning(uuid, uuid)
+  SET search_path TO 'pg_catalog', 'public', 'auth';
+REVOKE EXECUTE ON FUNCTION public.can_vendor_insert_rider_earning(uuid, uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.can_vendor_insert_rider_earning(uuid, uuid)
+  TO authenticated;
 
 -- Trigger functions are not RPC endpoints. Revoke direct PostgREST execution,
 -- retain their trigger use, and pin search_path on employee/geography triggers.
