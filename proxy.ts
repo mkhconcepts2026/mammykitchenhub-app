@@ -161,7 +161,9 @@ export async function proxy(request: NextRequest) {
       return mfaApiResponse("AUTH_REQUIRED", "Please sign in to access this employee service.", 401);
     }
     const next = encodeURIComponent(pathname + request.nextUrl.search);
-    return redirectWithCookies(request, `/login?next=${next}`, response);
+    const isStaffArea = isEmployeeMfaRoute(pathname) || matchesAnyPath(pathname, STAFF_PAGE_PREFIXES);
+    const loginPath = isStaffArea ? `/portal/login?next=${next}` : `/login?next=${next}`;
+    return redirectWithCookies(request, loginPath, response);
   }
 
   const { data: profile, error: profileError } = await supabase
