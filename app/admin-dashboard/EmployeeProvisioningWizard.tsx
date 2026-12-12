@@ -26,8 +26,10 @@ const [roles, setRoles] = useState<any[]>([]);
 const [states, setStates] = useState<any[]>([]);
 const [lgas, setLgas] = useState<any[]>([]);
 const [territories, setTerritories] = useState<any[]>([]);
-const [selectedState, setSelectedState] = useState("");
-const [selectedLga, setSelectedLga] = useState("");
+const [lgaLoading, setLgaLoading] = useState(false);
+const [lgaLoadError, setLgaLoadError] = useState("");
+const [territoryLoadError, setTerritoryLoadError] = useState("");
+const [lgaReloadKey, setLgaReloadKey] = useState(0);
 const hasCheckedDraft = useRef(false);
 const [formData, setFormData] = useState({
   firstName: "",
@@ -253,6 +255,90 @@ useEffect(() => {
   loadMasterData();
 }, []);
 
+useEffect(() => {
+  if (step !== 3) return;
+
+  const stateId = formData.stateId;
+  const selectedLgaId = formData.lgaId;
+  let cancelled = false;
+
+  async function loadLocationOptions() {
+    if (!stateId) {
+      setLgas([]);
+      setTerritories([]);
+      setLgaLoadError("");
+      setTerritoryLoadError("");
+      setLgaLoading(false);
+      return;
+    }
+
+    setLgaLoading(true);
+    setLgaLoadError("");
+    setTerritoryLoadError("");
+
+    const { data: lgaRows, error: lgaError } = await supabase
+      .from("local_governments")
+      .select("*")
+      .eq("state_id", stateId)
+      .order("name");
+
+    if (cancelled) return;
+
+    if (lgaError) {
+      console.error("MKH employee LGA lookup failed:", lgaError.message);
+      setLgas([]);
+      setTerritories([]);
+      setLgaLoadError("MKH could not load Local Government Areas for this state. Please retry or contact MKH Support.");
+      setLgaLoading(false);
+      return;
+    }
+
+    const availableLgas = lgaRows ?? [];
+    setLgas(availableLgas);
+
+    const selectedLgaIsValid = Boolean(
+      selectedLgaId && availableLgas.some((lga: any) => lga.id === selectedLgaId),
+    );
+
+    if (!selectedLgaIsValid) {
+      setTerritories([]);
+      if (selectedLgaId) {
+        setFormData((previous) => ({
+          ...previous,
+          lgaId: "",
+          territoryId: "",
+        }));
+      }
+      setLgaLoading(false);
+      return;
+    }
+
+    const { data: territoryRows, error: territoryError } = await supabase
+      .from("territories")
+      .select("*")
+      .eq("lga_id", selectedLgaId)
+      .order("name");
+
+    if (cancelled) return;
+
+    if (territoryError) {
+      console.error("MKH employee territory lookup failed:", territoryError.message);
+      setTerritories([]);
+      setTerritoryLoadError("The territory list could not be loaded. You can continue without a territory where the employee role does not require one.");
+    } else {
+      setTerritories(territoryRows ?? []);
+    }
+
+    setLgaLoading(false);
+  }
+
+  void loadLocationOptions();
+
+  return () => {
+    cancelled = true;
+  };
+}, [step, formData.stateId, formData.lgaId, lgaReloadKey]);
+
 async function handlePhotoUpload(
   file: File
 ) {
@@ -400,36 +486,6 @@ setShowCredentials(true);
   }
 
 }
-async function loadLGAs(stateId: string) {
-
-  setSelectedState(stateId);
-
-  setSelectedLga("");
-
-  setTerritories([]);
-
-  if (!stateId) {
-
-    setLgas([]);
-
-    return;
-
-  }
-
-  const { data } = await supabase
-
-    .from("local_governments")
-
-    .select("*")
-
-    .eq("state_id", stateId)
-
-    .order("name");
-
-  setLgas(data || []);
-
-}
-
 async function loadMasterData() {
 
   const {
@@ -1250,6 +1306,8 @@ setEmployees(employeeData || []);
           setFormData((prev) => ({
             ...prev,
             stateId: e.target.value,
+            lgaId: "",
+            territoryId: "",
           }))
         }
         className="w-full rounded-2xl border p-4"
@@ -1315,18 +1373,13 @@ setEmployees(employeeData || []);
   <select
   value={formData.stateId}
   onChange={(e) => {
-
     const stateId = e.target.value;
-
     setFormData((prev) => ({
       ...prev,
       stateId,
       lgaId: "",
       territoryId: "",
     }));
-
-    loadLGAs(stateId);
-
   }}
   className="w-full rounded-2xl border p-4"
   required
@@ -1370,59 +1423,25 @@ setEmployees(employeeData || []);
 
   value={formData.lgaId}
 
-  onChange={async (e) => {
-
+  onChange={(e) => {
     const lgaId = e.target.value;
-
     setFormData((prev) => ({
       ...prev,
       lgaId,
       territoryId: "",
     }));
-
-    setSelectedLga(lgaId);
-
-    if (!lgaId) {
-
-      setTerritories([]);
-
-      return;
-
-    }
-
-    const { data, error } = await supabase
-
-      .from("territories")
-
-      .select("*")
-
-      .eq("lga_id", lgaId)
-
-      .order("name");
-
-    if (error) {
-
-      console.error(error);
-
-      setTerritories([]);
-
-      return;
-
-    }
-
-    setTerritories(data || []);
-
   }}
 
   className="w-full rounded-2xl border p-4"
 
   required
+  disabled={!formData.stateId || lgaLoading}
 
 >
 
   <option value="">
 
-    Select Local Government
+    {lgaLoading ? "Loading Local Governments..." : "Select Local Government"}
 
   </option>
 
@@ -1443,6 +1462,22 @@ setEmployees(employeeData || []);
   ))}
 
 </select>
+
+    {lgaLoadError ? (
+      <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <p role="alert">{lgaLoadError}</p>
+        <button
+          type="button"
+          onClick={() => setLgaReloadKey((current) => current + 1)}
+          className="mt-2 font-semibold underline"
+        >
+          Retry loading LGAs
+        </button>
+      </div>
+    ) : null}
+    {territoryLoadError ? (
+      <p role="alert" className="mt-2 text-sm text-amber-700">{territoryLoadError}</p>
+    ) : null}
 
   </div>
 
