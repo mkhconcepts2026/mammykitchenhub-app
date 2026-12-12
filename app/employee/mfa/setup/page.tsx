@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { toTotpQrImageSrc } from "@/lib/security/totpQr";
+import { isAal2Assurance } from "@/lib/security/aal2";
 
 const supabase = createClient();
 
@@ -101,8 +102,8 @@ export default function EmployeeMfaSetupPage() {
 
         const verified = (factors.totp ?? []).find((factor) => factor.status === "verified");
         if (verified) {
-          if (assurance.currentLevel === "aal2" && assurance.nextLevel === "aal2") {
-            router.replace(target);
+          if (isAal2Assurance(assurance)) {
+            window.location.replace(target);
           } else {
             router.replace(`/employee/mfa/challenge?next=${encodeURIComponent(target)}`);
           }
@@ -173,9 +174,24 @@ export default function EmployeeMfaSetupPage() {
         throw new Error("That code was not accepted. Check your phone's clock and try the latest code.");
       }
 
+      // Re-read the browser session and ask Supabase to validate the user
+      // before navigating. This lets the updated AAL2 cookie settle before
+      // the protected dashboard proxy evaluates the next document request.
+      const { data: { session }, error: sessionError } =
+        await supabase.auth.getSession();
+      if (sessionError || !session) {
+        throw new Error("Your secure session could not be confirmed. Please sign in again.");
+      }
+
+      const { data: { user }, error: userError } =
+        await supabase.auth.getUser();
+      if (userError || !user) {
+        throw new Error("Your employee sign-in could not be confirmed. Please sign in again.");
+      }
+
       const { data: assurance, error: assuranceError } =
         await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (assuranceError || assurance?.currentLevel !== "aal2" || assurance?.nextLevel !== "aal2") {
+      if (assuranceError || !isAal2Assurance(assurance)) {
         throw new Error("The authenticator was enrolled, but the session has not reached the required security level. Sign in again.");
       }
 
@@ -185,8 +201,10 @@ export default function EmployeeMfaSetupPage() {
       setSecret("");
       setFactorId("");
       setCode("");
-      router.replace(destination);
-      router.refresh();
+
+      // Use a full document navigation so the server-side proxy receives the
+      // persisted AAL2 cookie before authorising the employee workspace.
+      window.location.replace(destination);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authenticator verification failed.");
     } finally {

@@ -4,6 +4,7 @@ import test from "node:test";
 import { toTotpQrImageSrc } from "../../lib/security/totpQr.ts";
 import { runAuditedTransition } from "../../lib/security/auditedTransition.ts";
 import { validateEmployee } from "../../lib/employees/validation.ts";
+import { isAal2Assurance } from "../../lib/security/aal2.ts";
 
 test("TOTP QR helper converts raw SVG to an image data URL", () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
@@ -81,4 +82,12 @@ test("an unsuccessful state write does not attempt audit or rollback", async () 
 
   assert.deepEqual(calls, ["persist"]);
   assert.deepEqual(result, { ok: false, reason: "persist_failed" });
+});
+
+test("AAL2 assurance is accepted only when current and next levels are both aal2", () => {
+  assert.equal(isAal2Assurance({ currentLevel: "aal2", nextLevel: "aal2" }), true);
+  assert.equal(isAal2Assurance({ currentLevel: "aal1", nextLevel: "aal2" }), false);
+  assert.equal(isAal2Assurance({ currentLevel: "aal2", nextLevel: "aal1" }), false);
+  assert.equal(isAal2Assurance(null), false);
+  assert.equal(isAal2Assurance(undefined), false);
 });
