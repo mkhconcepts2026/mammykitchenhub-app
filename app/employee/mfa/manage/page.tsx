@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { toTotpQrImageSrc } from "@/lib/security/totpQr";
 
 const supabase = createClient();
 
@@ -29,6 +30,7 @@ export default function EmployeeMfaManagePage() {
   const [factors, setFactors] = useState<TotpFactor[]>([]);
   const [factorId, setFactorId] = useState("");
   const [qrCode, setQrCode] = useState("");
+  const [qrImageError, setQrImageError] = useState(false);
   const [secret, setSecret] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(true);
@@ -43,10 +45,7 @@ export default function EmployeeMfaManagePage() {
     [factors],
   );
 
-  const qrImage = useMemo(
-    () => qrCode ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrCode) : "",
-    [qrCode],
-  );
+  const qrImage = toTotpQrImageSrc(qrCode);
 
   async function loadFactors() {
     const [
@@ -144,6 +143,7 @@ export default function EmployeeMfaManagePage() {
       }
 
       setFactorId(data.id);
+      setQrImageError(false);
       setQrCode(data.totp.qr_code);
       setSecret(data.totp.secret);
       setFactors((current) => [
@@ -296,8 +296,21 @@ export default function EmployeeMfaManagePage() {
                   or another standard TOTP app on a separate device.
                 </p>
                 <div className="mt-5 flex flex-col items-center rounded-2xl bg-white p-5 text-slate-900">
-                  <img src={qrImage} alt="QR code for MKH backup authenticator" className="h-56 w-56" />
-                  <p className="mt-3 text-xs text-slate-600">Do not share or photograph this setup code.</p>
+                  {qrImage && !qrImageError ? (
+                    <img
+                      src={qrImage}
+                      alt="QR code for MKH backup authenticator"
+                      onError={() => setQrImageError(true)}
+                      className="h-56 w-56"
+                    />
+                  ) : (
+                    <p role="status" className="max-w-sm py-16 text-center text-sm text-slate-700">
+                      The QR image could not be displayed. Use the manual setup key below in your authenticator app.
+                    </p>
+                  )}
+                  <p className="mt-3 text-xs text-slate-600">
+                    {qrImageError ? "Manual setup is available below." : "Do not share or photograph this setup code."}
+                  </p>
                 </div>
                 <div className="mt-4 rounded-xl border border-slate-700 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Manual setup key</p>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { runAuditedTransition } from "@/lib/security/auditedTransition";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -235,7 +236,7 @@ export async function POST(request: Request) {
 
     const { data: existing, error: existingError } = await adminClient
       .from("employee_mfa_recovery_requests")
-      .select("id, employee_id, employee_profile_id, requested_by, reason, status, updated_at")
+      .select("id, employee_id, employee_profile_id, requested_by, reason, status, deleted_factor_count, updated_at")
       .eq("id", requestId)
       .maybeSingle();
 
@@ -252,30 +253,59 @@ export async function POST(request: Request) {
         return json({ success: false, message: "Only pending recovery requests can be rejected." }, 409);
       }
 
-      const { data: rejected, error: rejectError } = await adminClient
-        .from("employee_mfa_recovery_requests")
-        .update({
-          status: "rejected",
-          reviewed_by: reviewer.actorId,
-          reviewed_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", requestId)
-        .eq("status", "pending")
-        .select("id")
-        .maybeSingle();
+      const rejection = await runAuditedTransition({
+        persist: async () => {
+          const { data, error } = await adminClient
+            .from("employee_mfa_recovery_requests")
+            .update({
+              status: "rejected",
+              reviewed_by: reviewer.actorId,
+              reviewed_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", requestId)
+            .eq("status", "pending")
+            .select("id")
+            .maybeSingle();
+          return !error && Boolean(data);
+        },
+        writeAudit: () => writeAudit(
+          existing.employee_id,
+          reviewer.actorId,
+          "mfa_recovery_rejected",
+          "A two-person employee authenticator recovery request was rejected. Request ID: " + requestId,
+        ),
+        rollback: async () => {
+          const { data, error } = await adminClient
+            .from("employee_mfa_recovery_requests")
+            .update({
+              status: "pending",
+              reviewed_by: null,
+              reviewed_at: null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", requestId)
+            .eq("status", "rejected")
+            .eq("reviewed_by", reviewer.actorId)
+            .select("id")
+            .maybeSingle();
+          return !error && Boolean(data);
+        },
+      });
 
-      if (rejectError || !rejected) {
-        return json({ success: false, message: "The request was already handled by another reviewer. Refresh the queue." }, 409);
+      if (!rejection.ok) {
+        if (rejection.reason === "persist_failed") {
+          return json({ success: false, message: "The request was already handled by another reviewer. Refresh the queue." }, 409);
+        }
+        return json({
+          success: false,
+          message: rejection.rollbackSucceeded
+            ? "The rejection audit could not be saved. The request was returned to pending and must not be treated as rejected."
+            : "The rejection audit failed and the request could not be safely returned to pending. Do not treat it as rejected; contact MKH Support.",
+        }, 503);
       }
 
-      await writeAudit(
-        existing.employee_id,
-        reviewer.actorId,
-        "mfa_recovery_rejected",
-        "A two-person employee authenticator recovery request was rejected. Request ID: " + requestId,
-      );
-      return json({ success: true, message: "Recovery request rejected." });
+      return json({ success: true, message: "Recovery request rejected and audited." });
     }
 
     const priorStatus = String(existing.status ?? "");
@@ -361,7 +391,7 @@ export async function POST(request: Request) {
       if (deleteError) {
         await adminClient.from("employee_mfa_recovery_requests").update({
           status: "failed",
-          deleted_factor_count: totpFactors.indexOf(factor),
+          deleted_factor_count: Number(existing.deleted_factor_count ?? 0) + totpFactors.indexOf(factor),
           last_error_code: safeErrorCode(deleteError.code),
           updated_at: new Date().toISOString(),
         }).eq("id", requestId);
@@ -377,37 +407,82 @@ export async function POST(request: Request) {
       }
     }
 
+    const deletedFactorCount = Number(existing.deleted_factor_count ?? 0) + totpFactors.length;
     const completedAt = new Date().toISOString();
-    const { error: completeError } = await adminClient
-      .from("employee_mfa_recovery_requests")
-      .update({
-        status: "completed",
-        deleted_factor_count: totpFactors.length,
-        completed_at: completedAt,
-        last_error_code: null,
-        updated_at: completedAt,
-      })
-      .eq("id", requestId)
-      .eq("status", "processing");
 
-    if (completeError) {
-      console.error("MFA factors were removed but the recovery completion status could not be written:", completeError.message);
-      return json({ success: false, message: "Authenticator factors were removed, but the recovery record could not be marked complete. Contact MKH Support before the employee signs in." }, 500);
+    const completion = await runAuditedTransition({
+      persist: async () => {
+        const { data, error } = await adminClient
+          .from("employee_mfa_recovery_requests")
+          .update({
+            status: "completed",
+            deleted_factor_count: deletedFactorCount,
+            completed_at: completedAt,
+            last_error_code: null,
+            updated_at: completedAt,
+          })
+          .eq("id", requestId)
+          .eq("status", "processing")
+          .select("id")
+          .maybeSingle();
+        return !error && Boolean(data);
+      },
+      writeAudit: () => writeAudit(
+        existing.employee_id,
+        reviewer.actorId,
+        "mfa_recovery_completed",
+        "Two-person employee authenticator recovery completed. Total TOTP factors removed: " + deletedFactorCount + ". Request ID: " + requestId,
+      ),
+      rollback: async () => {
+        const { data, error } = await adminClient
+          .from("employee_mfa_recovery_requests")
+          .update({
+            status: "failed",
+            completed_at: null,
+            deleted_factor_count: deletedFactorCount,
+            last_error_code: "completion_audit_failed",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", requestId)
+          .eq("status", "completed")
+          .select("id")
+          .maybeSingle();
+        return !error && Boolean(data);
+      },
+    });
+
+    if (!completion.ok) {
+      if (completion.reason === "persist_failed") {
+        const { error: failureStateError } = await adminClient
+          .from("employee_mfa_recovery_requests")
+          .update({
+            status: "failed",
+            deleted_factor_count: deletedFactorCount,
+            last_error_code: "completion_status_write_failed",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", requestId)
+          .eq("status", "processing");
+        if (failureStateError) {
+          console.error("MFA recovery status could not be set to failed after completion-state write failure:", failureStateError.message);
+        }
+        return json({ success: false, message: "Authenticator factors were removed, but the recovery completion status could not be confirmed. The request was not reported as successful; contact MKH Support before the employee signs in." }, 500);
+      }
+
+      return json({
+        success: false,
+        message: completion.rollbackSucceeded
+          ? "Authenticator factors were removed, but the completion audit could not be saved. The recovery request was returned to failed so an authorised reviewer can retry it."
+          : "Authenticator factors were removed, but the completion audit failed and the recovery status could not be safely rolled back. Do not treat this as a successful recovery; contact MKH Support.",
+      }, 503);
     }
-
-    await writeAudit(
-      existing.employee_id,
-      reviewer.actorId,
-      "mfa_recovery_completed",
-      "Two-person employee authenticator recovery completed. TOTP factors removed: " + totpFactors.length + ". Request ID: " + requestId,
-    );
 
     return json({
       success: true,
-      message: totpFactors.length
-        ? "Authenticator recovery completed. The employee's existing TOTP factors were removed; they must sign in again and register a new authenticator."
-        : "No TOTP factors remained on the employee account. The recovery request was closed.",
-      deletedFactorCount: totpFactors.length,
+      message: deletedFactorCount
+        ? "Authenticator recovery completed and audited. The employee's existing TOTP factors were removed; they must sign in again and register a new authenticator."
+        : "Authenticator recovery completed and audited. No TOTP factors remained on the employee account.",
+      deletedFactorCount,
     });
   }
 

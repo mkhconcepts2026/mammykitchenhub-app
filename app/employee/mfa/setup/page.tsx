@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { toTotpQrImageSrc } from "@/lib/security/totpQr";
 
 const supabase = createClient();
 
@@ -53,6 +54,7 @@ export default function EmployeeMfaSetupPage() {
   const router = useRouter();
   const [factorId, setFactorId] = useState("");
   const [qrCode, setQrCode] = useState("");
+  const [qrImageError, setQrImageError] = useState(false);
   const [secret, setSecret] = useState("");
   const [code, setCode] = useState("");
   const [destination, setDestination] = useState("/portal/access-denied");
@@ -60,10 +62,7 @@ export default function EmployeeMfaSetupPage() {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState("");
 
-  const qrImage = useMemo(
-    () => qrCode ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrCode)}` : "",
-    [qrCode],
-  );
+  const qrImage = toTotpQrImageSrc(qrCode);
 
   useEffect(() => {
     let active = true;
@@ -131,6 +130,7 @@ export default function EmployeeMfaSetupPage() {
 
         if (active) {
           setFactorId(enrollment.id);
+          setQrImageError(false);
           setQrCode(enrollment.totp.qr_code);
           setSecret(enrollment.totp.secret);
         }
@@ -214,12 +214,23 @@ export default function EmployeeMfaSetupPage() {
           </div>
         ) : (
           <>
-            {qrImage ? (
-              <div className="mt-8 flex flex-col items-center rounded-2xl bg-white p-5 text-slate-900">
-                <img src={qrImage} alt="QR code for MKH employee authenticator setup" className="h-56 w-56" />
-                <p className="mt-3 text-xs text-slate-600">Scan this code with your authenticator app.</p>
-              </div>
-            ) : null}
+            <div className="mt-8 flex flex-col items-center rounded-2xl bg-white p-5 text-slate-900">
+              {qrImage && !qrImageError ? (
+                <img
+                  src={qrImage}
+                  alt="QR code for MKH employee authenticator setup"
+                  onError={() => setQrImageError(true)}
+                  className="h-56 w-56"
+                />
+              ) : (
+                <p role="status" className="max-w-sm py-16 text-center text-sm text-slate-700">
+                  The QR image could not be displayed. Use the manual setup key below in your authenticator app.
+                </p>
+              )}
+              <p className="mt-3 text-xs text-slate-600">
+                {qrImageError ? "Manual setup is available below." : "Scan this code with your authenticator app."}
+              </p>
+            </div>
 
             {secret ? (
               <div className="mt-5 rounded-2xl border border-slate-700 p-4">
