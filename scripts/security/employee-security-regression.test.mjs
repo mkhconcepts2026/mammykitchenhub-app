@@ -5,6 +5,9 @@ import { toTotpQrImageSrc } from "../../lib/security/totpQr.ts";
 import { runAuditedTransition } from "../../lib/security/auditedTransition.ts";
 import { validateEmployee } from "../../lib/employees/validation.ts";
 import { isAal2Assurance } from "../../lib/security/aal2.ts";
+import { requireStaffAal2 } from "../../lib/server/requireStaffAal2.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 test("TOTP QR helper converts raw SVG to an image data URL", () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
@@ -90,4 +93,109 @@ test("AAL2 assurance is accepted only when current and next levels are both aal2
   assert.equal(isAal2Assurance({ currentLevel: "aal2", nextLevel: "aal1" }), false);
   assert.equal(isAal2Assurance(null), false);
   assert.equal(isAal2Assurance(undefined), false);
+});
+
+
+function mockStaffSession(assuranceResult) {
+  return {
+    auth: {
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => assuranceResult,
+      },
+    },
+  };
+}
+
+test("direct staff service-role guard accepts only a confirmed AAL2 session", async () => {
+  const allowed = await requireStaffAal2(mockStaffSession({
+    data: { currentLevel: "aal2", nextLevel: "aal2" },
+    error: null,
+  }));
+  assert.equal(allowed, null);
+});
+
+test("direct staff service-role guard blocks an AAL1 session with HTTP 428", async () => {
+  const blocked = await requireStaffAal2(mockStaffSession({
+    data: { currentLevel: "aal1", nextLevel: "aal2" },
+    error: null,
+  }));
+  assert.equal(blocked?.status, 428);
+  assert.equal(blocked?.headers.get("cache-control"), "no-store, private");
+});
+
+test("direct staff service-role guard blocks incomplete assurance with HTTP 428", async () => {
+  const blocked = await requireStaffAal2(mockStaffSession({
+    data: { currentLevel: "aal2", nextLevel: "aal1" },
+    error: null,
+  }));
+  assert.equal(blocked?.status, 428);
+});
+
+test("direct staff service-role guard fails closed when Supabase assurance cannot be checked", async () => {
+  const unavailable = await requireStaffAal2(mockStaffSession({
+    data: null,
+    error: new Error("MFA assurance service unavailable"),
+  }));
+  assert.equal(unavailable?.status, 503);
+  assert.equal(unavailable?.headers.get("cache-control"), "no-store, private");
+});
+
+test("direct staff service-role guard fails closed when assurance lookup throws", async () => {
+  const unavailable = await requireStaffAal2({
+    auth: { mfa: { getAuthenticatorAssuranceLevel: async () => { throw new Error("network"); } } },
+  });
+  assert.equal(unavailable?.status, 503);
+});
+
+test("all 27 staff service-role API routes are protected directly or by a guarded shared access helper", () => {
+  const read = (relativePath) => readFileSync(join(process.cwd(), relativePath), "utf8");
+  const directlyGuarded = [
+    "app/api/admin/delivery-allocation/route.ts",
+    "app/api/admin/employees/create/route.ts",
+    "app/api/admin/employees/reset-password/route.ts",
+    "app/api/admin/operational-assignments/route.ts",
+    "app/api/admin/rider-applications/route.ts",
+    "app/api/admin/rider-applications/decision/route.ts",
+    "app/api/admin/vendor-applications/approve/route.ts",
+    "app/api/admin/vendor-applications/assign-zone/route.ts",
+    "app/api/admin/vendor-applications/reject/route.ts",
+    "app/api/admin/vendor-commission/route.ts",
+    "app/api/admin/vendors/assign-zone/route.ts",
+    "app/api/hr/employees/delete/route.ts",
+  ];
+  for (const path of directlyGuarded) {
+    assert.match(read(path), /requireStaffAal2/, path + " must assert AAL2 before privileged access");
+  }
+
+  const guardedHelpers = [
+    ["lib/support/access.ts", /requireStaffAal2/],
+    ["lib/marketing/access.ts", /requireStaffAal2/],
+    ["lib/server/kyc-admin-auth.ts", /requireStaffAal2/],
+    ["lib/server/operationalEmployeeContext.ts", /requireStaffAal2/],
+  ];
+  for (const [path, pattern] of guardedHelpers) {
+    assert.match(read(path), pattern, path + " must enforce AAL2");
+  }
+
+  const sharedRoutes = [
+    ["app/api/support/tickets/route.ts", /getSupportAccess/],
+    ["app/api/support/tickets/[ticketId]/route.ts", /getSupportAccess/],
+    ["app/api/support/tickets/[ticketId]/messages/route.ts", /getSupportAccess/],
+    ["app/api/marketing-growth/campaigns/route.ts", /getMarketingAccess/],
+    ["app/api/marketing-growth/campaigns/[campaignId]/route.ts", /getMarketingAccess/],
+    ["app/api/marketing-growth/campaigns/[campaignId]/metrics/route.ts", /getMarketingAccess/],
+    ["app/api/marketing-growth/overview/route.ts", /getMarketingAccess/],
+    ["app/api/marketing-growth/social-accounts/route.ts", /getMarketingAccess/],
+    ["app/api/marketing-growth/social-accounts/[accountId]/route.ts", /getMarketingAccess/],
+    ["app/api/admin/vendor-kyc/decision/route.ts", /authorizeKycAdmin/],
+    ["app/api/admin/vendor-kyc/documents/route.ts", /authorizeKycAdmin/],
+    ["app/api/admin/vendor-kyc/queue/route.ts", /authorizeKycAdmin/],
+    ["app/api/zm/dashboard/route.ts", /requireOperationalEmployee/],
+    ["app/api/vha/dashboard/route.ts", /requireOperationalEmployee/],
+    ["app/api/employee-security/mfa-recovery/route.ts", /getAuthenticatorAssuranceLevel/],
+  ];
+  for (const [path, pattern] of sharedRoutes) {
+    assert.match(read(path), pattern, path + " must use its AAL2-guarded staff access boundary");
+  }
+  assert.equal(directlyGuarded.length + sharedRoutes.length, 27);
 });
