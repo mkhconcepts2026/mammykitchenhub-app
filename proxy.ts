@@ -158,6 +158,13 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
+    // The device-management entry page is informational and must be visible
+    // before sign-in. The actual /employee/mfa/manage page remains protected
+    // by the employee role, verified TOTP factor and AAL2 checks below.
+    if (pathname === "/employee/mfa/manage-access") {
+      return response;
+    }
+
     if (matchesAnyPath(pathname, STAFF_API_PREFIXES)) {
       return mfaApiResponse("AUTH_REQUIRED", "Please sign in to access this employee service.", 401);
     }
