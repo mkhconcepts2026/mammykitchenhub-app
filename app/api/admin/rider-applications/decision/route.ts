@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { requireStaffAal2 } from "@/lib/server/requireStaffAal2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ async function adminAccess() {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { response: json({ success: false, message: "Please sign in." }, 401) } as const;
+  const aal2Response = await requireStaffAal2(supabase);
+  if (aal2Response) return { response: aal2Response } as const;
   const { data: role, error: roleError } = await supabase.rpc("current_effective_app_role");
   if (roleError || !["ADMIN", "COO"].includes(String(role ?? "").trim().toUpperCase())) return { response: json({ success: false, message: "Admin access is required." }, 403) } as const;
   return { user } as const;

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:employee-security": "node --experimental-strip-types --test scripts/security/employee-security-regression.test.mjs"
   },
   "dependencies": {
     "@react-google-maps/api": "^2.20.8",
