@@ -176,3 +176,27 @@ No password, TOTP code, authenticator secret, QR provisioning URI or recovery co
 
 This completes the live HR AAL1/AAL2 smoke-test checkpoint. It does **not** complete backup-factor/replacement testing, two-person recovery, TRM/ZM/VHA assignment-scoped rider-location tests, non-HR staff-role testing, customer/vendor/rider workflow regression, dependency remediation or independent security review. Keep PR #24 in draft and do not promote to `main` or Production until the remaining release gates are passed and explicitly approved.
 
+## Authenticator-management navigation correction - 14 December 2026
+
+The 14 December Preview retest identified a confusing signed-out navigation path: the generic employee login page linked directly to the protected `/employee/mfa/manage` page; when there was no authenticated session, that page immediately redirected back to the same generic login screen. The authentication guard was correct, but the visible journey did not clearly distinguish dashboard sign-in from authenticator management.
+
+Preview-only correction, commit `7e7ae0a8190620aa72c6f2a729edcead0ac5d79d`:
+
+- Added `/employee/mfa/manage-access`, a dedicated information/entry screen describing the separate device-management journey.
+- The ordinary employee login now links to that dedicated entry screen rather than directly to the protected device manager.
+- Choosing device management sends the user through a clearly labelled sign-in mode with `next=/employee/mfa/manage`; after password sign-in, the existing TOTP challenge, and AAL2 confirmation, the app returns to the device-management page.
+- Ordinary employee dashboard sign-in remains a separate path and retains the existing role-to-dashboard routing.
+- An unauthenticated direct visit to the protected manager now goes to the dedicated entry screen.
+- No dashboard, employee role mapping, database schema, migration, payment logic, or Production branch was changed.
+
+Build and regression evidence for the UI correction:
+
+- Vercel Preview deployment ID: `dpl_HsSJTCLySQp1nhqNgTuK9KigtpxW`.
+- Branch: `mkh/preview`; commit: `7e7ae0a8190620aa72c6f2a729edcead0ac5d79d`.
+- Vercel state: **READY**; optimized Next.js build and TypeScript stage completed.
+- GitHub Actions run #4: https://github.com/mkhconcepts2026/mammykitchenhub-app/actions/runs/49390178156 — **success**.
+- The authorised user must still verify the rendered Preview path in the browser: ordinary dashboard sign-in, the dedicated manage-access entry, the management-specific sign-in copy, TOTP challenge and return to the device list. A deployment-ready build and automated regression do not replace this user-facing navigation check.
+
+The user previously registered a separate backup TOTP device; the device-management screen displayed 2/2 verified devices. After the backup-factor removal attempt, the supplied screenshot showed the primary device still verified as 1/2 and its Remove button disabled. The related sign-in/management navigation was the issue addressed by this commit. Do not treat this screenshot alone as proof that the Auth API itself rejects direct removal of the final factor; verify that server-side behaviour separately before closing the final-factor safeguard.
+
+
