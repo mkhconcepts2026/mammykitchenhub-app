@@ -13,16 +13,18 @@ This runbook is for the existing MKH Production Supabase project used as the con
 - The rider's own location update policy is preserved.
 - No payout logic, payout request, wallet balance, NIN verification or customer payment is part of these tests.
 
-## Gate A — Before applying the SQL migration
+## Gate A — Applied migration and read-only catalogue verification
 
-1. Review supabase/migrations/20261211225549_mkh_employee_mfa_aal2_rls_v1.sql.
-2. Confirm the current app Preview is built from the same branch/commit as the SQL migration and recovery UI.
-3. Confirm the migration contains only the employee/RLS, rider-location and recovery objects described in PR #24.
-4. Run the catalog test after the migration has been applied:
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/20261211225549_mkh_employee_mfa_aal2_rls_v1.test.sql
-5. The catalog test is read-only. It checks table grants, RLS policies, function guards and trigger-function execution privileges. It does not validate live user permissions by itself.
+The employee AAL2/RLS migration was applied to the active **MKH-production** Supabase project on 13 December 2026 under migration-history version `20261213184609` (`mkh_employee_mfa_aal2_rls_v1`). MKH-production is the controlled QA database; do not create another Supabase project.
 
-The migration is prepared in the Git branch only. It has not been applied to Production.
+The repository migration file uses the same version number so Supabase migration tooling can recognise the database change as already applied. **Do not apply or manually rerun this migration again against MKH-production.** A future auditor should verify the migration-history record and compare the repository SQL before considering any new schema work.
+
+1. Verify Supabase migration history contains version `20261213184609` named `mkh_employee_mfa_aal2_rls_v1`.
+2. Review `supabase/migrations/20261213184609_mkh_employee_mfa_aal2_rls_v1.sql` and confirm its contents are the reviewed employee/RLS, staff RPC, rider-location and recovery changes.
+3. Run the read-only catalogue test after verifying the migration record:
+   `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/20261213184609_mkh_employee_mfa_aal2_rls_v1.test.sql`
+4. The catalogue test verifies table grants, RLS policies, function guards and trigger-function execution privileges. It does not replace live role/session tests.
+5. The PostGIS extension placement and `public.spatial_ref_sys` RLS item are explicitly deferred to the January 2027 paid-plan upgrade. They are not part of this migration and must not be marked as resolved by this Gate.
 
 ## Gate B — Authenticator enrolment and sign-in
 
@@ -66,7 +68,11 @@ The Auth Admin factor deletion API is marked experimental by Supabase. Verify it
 
 ## Gate E — AAL2 and RLS matrix
 
-Run the smoke script using a designated HR/Admin/COO account:
+Run the code-level regression suite from the repository root:
+
+npm run test:employee-security
+
+Then run the smoke script using a designated HR/Admin/COO account:
 
 node scripts/security/employee-mfa-aal2-smoke.mjs
 
@@ -101,10 +107,11 @@ For each staff role, verify:
 - HR employee list, employee provisioning wizard, drafts, role catalogue and department catalogue still work at AAL2.
 - HR pending employee approvals and role-change review RPCs work at AAL2.
 - Admin operational assignments continue to use the existing assignments API and preserve TRM/ZM/VHA role mapping.
+- All 27 staff/service-role API routes enforce AAL2 directly or through their guarded shared staff-access helper before using privileged service-role operations.
 - TRM, ZM and VHA dashboards continue to load their existing scoped operations.
 - Rider GPS updates continue from the rider app.
 - The employee gate does not change customer, vendor or rider public login, Google OAuth, onboarding, NIN sandbox or payout processing.
 
 ## Release rule
 
-Do not merge PR #24 or deploy to Production until Gates A–F have been reviewed and passed. Applying the Supabase migration is a separate Production database change and requires explicit approval. No payout tests are authorised by this runbook.
+Keep PR #24 targeting `main` in draft. Do not merge it or deploy to Production until Gates B–F, the code-level regression suite and the preview deployment have been reviewed and passed, and an explicit production rollout is approved. The database migration is already applied to MKH-production under version `20261213184609`; do not reapply it. No payout tests are authorised by this runbook.

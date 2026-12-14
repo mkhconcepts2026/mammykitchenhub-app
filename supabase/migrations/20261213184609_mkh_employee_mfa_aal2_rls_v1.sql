@@ -726,7 +726,7 @@ v_user_id := auth.uid();
         END
     );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.hr_list_pending_employee_approvals()
@@ -779,7 +779,7 @@ IF auth.uid() IS NULL THEN
       )
     ORDER BY e.created_at ASC;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.hr_process_employee_role_change(p_request_id uuid, p_decision text, p_notes text DEFAULT NULL::text)
@@ -981,7 +981,7 @@ v_user_id := auth.uid();
         'message', 'Employee role and dashboard access assignment updated'
     );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.list_employee_role_change_requests(p_status text DEFAULT NULL::text)
@@ -1063,7 +1063,7 @@ v_user_id := auth.uid();
     )
     ORDER BY r.requested_at DESC;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.list_employee_role_change_role_catalogue()
@@ -1095,7 +1095,7 @@ v_role := public.current_effective_app_role();
     WHERE lower(coalesce(er.status, '')) = 'active'
     ORDER BY er.name;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.admin_list_employees_for_role_change()
@@ -1160,7 +1160,7 @@ v_role := public.current_effective_app_role();
       AND lower(btrim(coalesce(e.employment_status, ''))) = 'active'
     ORDER BY e.first_name, e.last_name;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.submit_employee_role_change_request(p_employee_id uuid, p_requested_role_id uuid, p_requested_access_role_id uuid, p_reason text)
@@ -1340,7 +1340,7 @@ v_user_id := auth.uid();
         'message', 'Role-change request submitted for HR processing'
     );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.admin_assign_rider(p_order_id uuid, p_rider_id uuid)
@@ -1554,7 +1554,7 @@ v_user_id := auth.uid();
         'reassigned', v_is_reassignment
     );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.finance_get_order_financial_rows()
@@ -1586,7 +1586,7 @@ IF auth.uid() IS NULL THEN
     FROM public.orders o
     ORDER BY o.created_at DESC;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.mkh_admin_get_rider_assignment_snapshot()
@@ -1746,7 +1746,7 @@ IF v_actor IS NULL OR v_role NOT IN ('ADMIN', 'COO') THEN
     ), '[]'::jsonb)
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.mkh_admin_set_rider_home_zone(p_rider_id uuid, p_home_zone_id uuid, p_reason text)
@@ -1870,7 +1870,7 @@ IF v_actor IS NULL OR v_role NOT IN ('ADMIN', 'COO') THEN
     'availability_status', 'unavailable'
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.mkh_admin_set_vendor_rider_coverage(p_vendor_id uuid, p_rider_id uuid, p_action text, p_reason text)
@@ -2043,7 +2043,7 @@ IF v_actor IS NULL OR v_role NOT IN ('ADMIN', 'COO') THEN
     'coverage_link_id', v_link_id
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.mkh_trm_create_cross_zone_dispatch_offer(p_order_id uuid, p_rider_id uuid, p_reason text)
@@ -2064,7 +2064,7 @@ IF v_actor IS NULL OR public.current_effective_app_role() IS DISTINCT FROM 'TERR
 
   RETURN public.mkh_trm_dispatch_cross_zone_rider(v_actor, p_order_id, p_rider_id, p_reason);
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.mkh_trm_get_dispatch_snapshot()
@@ -2318,7 +2318,7 @@ IF v_actor IS NULL OR v_role IS DISTINCT FROM 'TERRITORY' THEN
     'active_offers', v_active_offers
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.zm_reassign_rider(p_order_id uuid, p_rider_id uuid, p_reason text DEFAULT 'rider_no_show'::text)
@@ -2612,7 +2612,7 @@ v_user_id := auth.uid();
         'reason', pg_catalog.btrim(p_reason)
     );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.resolve_vendor_payout(p_payout_request_id uuid, p_action text, p_reason text DEFAULT NULL::text, p_transfer_reference text DEFAULT NULL::text)
@@ -2943,7 +2943,7 @@ v_actor := auth.uid();
         'funds_released', v_release
     );
 END;
-$function$
+$function$;
 
 
 -- Commission administration is a staff-only capability; deny it at AAL1.
