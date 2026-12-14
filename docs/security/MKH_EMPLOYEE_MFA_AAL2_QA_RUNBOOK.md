@@ -199,4 +199,22 @@ Build and regression evidence for the UI correction:
 
 The user previously registered a separate backup TOTP device; the device-management screen displayed 2/2 verified devices. After the backup-factor removal attempt, the supplied screenshot showed the primary device still verified as 1/2 and its Remove button disabled. The related sign-in/management navigation was the issue addressed by this commit. Do not treat this screenshot alone as proof that the Auth API itself rejects direct removal of the final factor; verify that server-side behaviour separately before closing the final-factor safeguard.
 
+## Device-management entry routing correction - 14 December 2026
+
+A user retest showed that the prior Preview UI correction was not visible: the normal employee login and the device-management entry URL rendered the same login page. Inspection of the actual `mkh/preview` `proxy.ts` identified the cause. The proxy's unauthenticated branch treated every `/employee/mfa/*` path as a protected staff route and redirected `/employee/mfa/manage-access` to `/portal/login` before the new client page could render.
+
+The Preview-only routing fix is in commit `4ec37c458d6e0782a01b10ea464a66577c9f6a20`:
+
+- The unauthenticated branch now allows only `/employee/mfa/manage-access` to render as a public information/entry page.
+- The actual `/employee/mfa/manage` device list remains protected by the existing active employee-role, verified TOTP-factor and AAL2 enforcement.
+- A signed-in employee who opens the entry route still passes through the existing proxy checks; a session below AAL2 is routed to the authenticator challenge for the intended management destination.
+- The ordinary `/portal/login` flow and role-to-dashboard routing are unchanged.
+- No dashboard, data access policy, database migration, payment logic, `main` branch or Production deployment was changed.
+
+Verification for this exact commit:
+
+- Vercel Preview deployment `dpl_KWbHFrQyvjaLxWEiHVvQwF29TzLG` is **READY**.
+- The build completed Next.js compilation, TypeScript checking and static generation of all 84 pages.
+- GitHub Actions employee-security regression run #5: https://github.com/mkhconcepts2026/mammykitchenhub-app/actions/runs/49393654314 — **success**.
+- User-facing browser retest remains necessary to confirm the introductory screen now renders and the separate sign-in path returns to device management. Build readiness and CI pass do not themselves constitute a browser visual confirmation.
 
