@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 const supabase = createClient();
-const REVIEWER_ROLES = new Set(["ADMIN", "COO", "HR"]);
+const REQUESTER_ROLES = new Set(["ADMIN", "COO"]);
+const APPROVER_ROLES = new Set(["HR"]);
+const RECOVERY_ACCESS_ROLES = new Set([...REQUESTER_ROLES, ...APPROVER_ROLES]);
 
 type EmployeeOption = {
   id: string;
@@ -83,7 +85,7 @@ export default function EmployeeMfaRecoveryPage() {
         ]);
 
         const nextRole = String(effectiveRole ?? "").trim().toUpperCase();
-        if (roleError || !REVIEWER_ROLES.has(nextRole)) {
+        if (roleError || !RECOVERY_ACCESS_ROLES.has(nextRole)) {
           router.replace("/portal/access-denied");
           return;
         }
@@ -109,6 +111,10 @@ export default function EmployeeMfaRecoveryPage() {
   }, [router]);
 
   async function submitRequest() {
+    if (!REQUESTER_ROLES.has(role)) {
+      setError("Only Admin/COO staff can submit recovery requests. The Office of HR handles approvals.");
+      return;
+    }
     if (!employeeId || reason.trim().length < 10) {
       setError("Choose an employee and enter a reason of at least 10 characters.");
       return;
@@ -141,6 +147,10 @@ export default function EmployeeMfaRecoveryPage() {
   }
 
   async function reviewRequest(request: RecoveryRequest, action: "approve" | "reject") {
+    if (!APPROVER_ROLES.has(role)) {
+      setError("Only the authorised Head of HR / Office of HR may approve or reject requests.");
+      return;
+    }
     if (request.requested_by === actorId || request.employee_profile_id === actorId) {
       setError("A different authorised reviewer must handle this request.");
       return;
@@ -186,20 +196,23 @@ export default function EmployeeMfaRecoveryPage() {
     <main className="min-h-screen bg-slate-950 px-5 py-12 text-slate-100">
       <div className="mx-auto max-w-5xl rounded-3xl border border-slate-800 bg-slate-900 p-7 shadow-2xl sm:p-10">
         <div className="mb-7 inline-flex rounded-full border border-orange-400/30 bg-orange-400/10 px-3 py-1 text-xs font-semibold text-orange-200">
-          MKH STAFF SECURITY · HR / ADMIN RECOVERY
+          {REQUESTER_ROLES.has(role)
+            ? "MKH STAFF SECURITY · ADMIN / COO REQUEST"
+            : "MKH STAFF SECURITY · OFFICE OF HR APPROVAL"}
         </div>
-        <h1 className="text-3xl font-bold">Employee authenticator recovery</h1>
+        <h1 className="text-3xl font-bold">
+          {REQUESTER_ROLES.has(role) ? "Submit employee authenticator recovery" : "Review employee authenticator recovery"}
+        </h1>
         <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-300">
-          Use this only when an employee has lost access to every registered authenticator.
-          One authorised HR, Admin or COO reviewer raises the request; a different authorised
-          reviewer must approve it. Approval removes the employee's registered TOTP factors
-          so their next secure sign-in can enrol a new authenticator.
+          {REQUESTER_ROLES.has(role)
+            ? "Use this Admin/COO dashboard function only when an employee has lost access to every registered authenticator. Submit the employee details and reason; the request is sent to the Head of HR / Office of HR for independent review."
+            : "This is the Office of HR approval queue. Review emergency authenticator recovery requests raised by Admin/COO. HR must independently approve or reject each request; no HR officer may approve a request they submitted or a recovery for their own account."}
         </p>
 
         <div className="mt-6 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-6 text-amber-100">
-          <strong>Two-person control:</strong> a requester cannot approve their own request,
-          and nobody can recover their own account through this process. Supabase invalidates
-          active sessions when a verified factor is removed.
+          <strong>Two-person control:</strong> Admin/COO submits; the Head of HR / Office of HR approves or rejects.
+          The requester and target employee cannot approve the request. Approval removes the
+          target employee's registered TOTP factors and invalidates their active sessions.
         </div>
 
         {busy ? (
@@ -208,6 +221,7 @@ export default function EmployeeMfaRecoveryPage() {
           </div>
         ) : (
           <>
+{REQUESTER_ROLES.has(role) ? (
             <section className="mt-8 rounded-2xl border border-slate-700 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -257,10 +271,13 @@ export default function EmployeeMfaRecoveryPage() {
                 {saving ? "Submitting…" : "Submit for independent approval"}
               </button>
             </section>
+          ) : null}
 
             <section className="mt-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-bold">Recovery request queue</h2>
+                <h2 className="text-xl font-bold">
+                  {APPROVER_ROLES.has(role) ? "Requests awaiting Office of HR review" : "Recovery requests submitted by Admin/COO"}
+                </h2>
                 <button
                   type="button"
                   onClick={() => void refreshQueue().catch((cause) => setError(cause instanceof Error ? cause.message : "Refresh failed."))}
@@ -273,13 +290,15 @@ export default function EmployeeMfaRecoveryPage() {
               <div className="mt-4 space-y-3">
                 {requests.length === 0 ? (
                   <div className="rounded-xl border border-slate-700 p-5 text-sm text-slate-400">
-                    No employee authenticator recovery requests have been submitted.
+                    {APPROVER_ROLES.has(role)
+                      ? "There are no employee authenticator recovery requests awaiting HR review."
+                      : "You have not submitted any authenticator recovery requests."}
                   </div>
                 ) : requests.map((item) => {
                   const isOwnRequest = item.requested_by === actorId || item.employee_profile_id === actorId;
                   const isRetryable = item.status === "pending" || item.status === "failed" ||
                     (item.status === "processing" && Date.now() - new Date(item.updated_at).getTime() >= 5 * 60 * 1000);
-                  const canReview = !isOwnRequest && isRetryable;
+                  const canReview = APPROVER_ROLES.has(role) && !isOwnRequest && isRetryable;
 
                   return (
                     <article key={item.id} className="rounded-2xl border border-slate-700 bg-slate-950 p-5">
@@ -306,8 +325,10 @@ export default function EmployeeMfaRecoveryPage() {
                           Completed {formatDate(item.completed_at)} · TOTP factors removed: {item.deleted_factor_count}
                         </p>
                       ) : null}
-                      {isOwnRequest ? (
-                        <p className="mt-3 text-xs text-amber-300">A different authorised reviewer must handle this request.</p>
+                      {APPROVER_ROLES.has(role) && isOwnRequest ? (
+                        <p className="mt-3 text-xs text-amber-300">You cannot approve a request you submitted or a recovery for your own account.</p>
+                      ) : REQUESTER_ROLES.has(role) && item.requested_by === actorId ? (
+                        <p className="mt-3 text-xs text-slate-400">Submitted by you. The request is awaiting independent Office of HR review.</p>
                       ) : item.status === "processing" && !canReview ? (
                         <p className="mt-3 text-xs text-slate-400">Another reviewer has started this operation. A retry becomes available only if it remains unfinished for more than five minutes.</p>
                       ) : null}

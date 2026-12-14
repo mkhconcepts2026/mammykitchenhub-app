@@ -170,3 +170,22 @@ test("all 27 staff service-role API routes are protected directly or by a guarde
   }
   assert.equal(directlyGuarded.length + sharedRoutes.length, 27);
 });
+
+test("employee MFA recovery is separated: Admin/COO request from Admin dashboard; HR alone approves", () => {
+  const read = (relativePath) => readFileSync(join(process.cwd(), relativePath), "utf8");
+  const api = read("app/api/employee-security/mfa-recovery/route.ts");
+  const recoveryPage = read("app/employee/mfa/recovery/page.tsx");
+  const adminDashboard = read("app/admin-dashboard/page.tsx");
+  const hrDashboard = read("app/hr/page.tsx");
+
+  assert.match(api, /const REQUESTER_ROLES = new Set\(\["ADMIN", "COO"\]\)/);
+  assert.match(api, /const APPROVER_ROLES = new Set\(\["HR"\]\)/);
+  assert.match(api, /if \(!REQUESTER_ROLES\.has\(reviewer\.role\)\)/);
+  assert.match(api, /if \(!APPROVER_ROLES\.has\(reviewer\.role\)\)/);
+  assert.match(api, /eq\("requested_by", reviewer\.actorId\)/);
+
+  assert.match(recoveryPage, /REQUESTER_ROLES\.has\(role\)/);
+  assert.match(recoveryPage, /APPROVER_ROLES\.has\(role\)/);
+  assert.match(adminDashboard, /router\.push\("\/employee\/mfa\/recovery"\)/);
+  assert.match(hrDashboard, /Authenticator Recovery Approvals/);
+});

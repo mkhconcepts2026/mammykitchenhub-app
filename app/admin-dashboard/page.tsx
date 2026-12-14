@@ -1382,6 +1382,15 @@ useEffect(() => {
                 </button>
               ))}
 
+              <button
+                type="button"
+                onClick={() => router.push("/employee/mfa/recovery")}
+                className="group mt-2 flex w-full items-center gap-3 rounded-2xl border border-orange-400/20 bg-orange-400/10 px-4 py-3.5 text-left text-sm font-semibold text-orange-200 transition hover:border-orange-400/50 hover:bg-orange-400/15"
+              >
+                <ShieldCheck size={19} />
+                <span>Employee MFA Recovery Request</span>
+              </button>
+
               <div className="my-4 border-t border-white/10" />
 
               <button

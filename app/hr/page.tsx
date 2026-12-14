@@ -573,6 +573,24 @@ if (loading) {
 
           </Link>
 
+          {/* EMPLOYEE AUTHENTICATOR RECOVERY APPROVALS */}
+
+          <Link
+            href="/employee/mfa/recovery"
+            className="group rounded-3xl border border-orange-200 bg-orange-50 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-orange-400 hover:shadow-lg"
+          >
+            <ShieldCheck
+              size={42}
+              className="mb-6 text-orange-600"
+            />
+            <h3 className="text-xl font-bold text-orange-700">
+              Authenticator Recovery Approvals
+            </h3>
+            <p className="mt-3 text-sm text-gray-600">
+              Review and approve or reject emergency recovery requests submitted by Admin/COO.
+            </p>
+          </Link>
+
           {/* EMPLOYEES */}
 
           <Link

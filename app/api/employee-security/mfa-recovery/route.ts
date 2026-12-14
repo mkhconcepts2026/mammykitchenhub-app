@@ -6,7 +6,9 @@ import { runAuditedTransition } from "@/lib/security/auditedTransition";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const REVIEWER_ROLES = new Set(["ADMIN", "COO", "HR"]);
+const REQUESTER_ROLES = new Set(["ADMIN", "COO"]);
+const APPROVER_ROLES = new Set(["HR"]);
+const RECOVERY_ACCESS_ROLES = new Set([...REQUESTER_ROLES, ...APPROVER_ROLES]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROCESSING_RETRY_AFTER_MS = 5 * 60 * 1000;
 
@@ -43,8 +45,8 @@ async function getReviewer() {
   }
 
   const role = String(effectiveRole ?? "").trim().toUpperCase();
-  if (roleError || !REVIEWER_ROLES.has(role)) {
-    return { response: json({ success: false, message: "Only authorised HR, Admin or COO staff may manage employee authenticator recovery." }, 403) } as const;
+  if (roleError || !RECOVERY_ACCESS_ROLES.has(role)) {
+    return { response: json({ success: false, message: "Only Admin/COO requesters and authorised HR approvers may access employee authenticator recovery." }, 403) } as const;
   }
 
   return { actorId: user.id, role } as const;
@@ -73,28 +75,43 @@ export async function GET() {
   const reviewer = await getReviewer();
   if ("response" in reviewer) return reviewer.response;
 
-  const [requestsResult, employeesResult] = await Promise.all([
-    adminClient
-      .from("employee_mfa_recovery_requests")
-      .select("id, employee_id, employee_profile_id, requested_by, reason, status, reviewed_by, reviewed_at, approved_by, approved_at, completed_at, deleted_factor_count, last_error_code, created_at, updated_at")
-      .order("created_at", { ascending: false })
-      .limit(100),
-    adminClient
+  const requestQuery = adminClient
+    .from("employee_mfa_recovery_requests")
+    .select("id, employee_id, employee_profile_id, requested_by, reason, status, reviewed_by, approved_by, approved_at, completed_at, deleted_factor_count, last_error_code, created_at, updated_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  // Admin/COO requesters see only requests they raised. HR approvers see the
+  // full Office of HR review queue and do not receive the employee picker.
+  const requestsResult = await (
+    REQUESTER_ROLES.has(reviewer.role)
+      ? requestQuery.eq("requested_by", reviewer.actorId)
+      : requestQuery
+  );
+
+  let employeeRows: any[] = [];
+  if (REQUESTER_ROLES.has(reviewer.role)) {
+    const employeesResult = await adminClient
       .from("employees")
       .select("id, profile_id, employee_number, first_name, last_name, email, status, employment_status")
       .eq("status", "active")
       .eq("employment_status", "Active")
       .order("first_name")
-      .limit(500),
-  ]);
+      .limit(500);
 
-  if (requestsResult.error || employeesResult.error) {
-    console.error("Employee MFA recovery queue lookup failed:", requestsResult.error?.message, employeesResult.error?.message);
+    if (employeesResult.error) {
+      console.error("Employee MFA recovery target lookup failed:", employeesResult.error.message);
+      return json({ success: false, message: "The employee list could not be loaded." }, 500);
+    }
+    employeeRows = employeesResult.data ?? [];
+  }
+
+  if (requestsResult.error) {
+    console.error("Employee MFA recovery queue lookup failed:", requestsResult.error.message);
     return json({ success: false, message: "The employee recovery queue could not be loaded. Confirm the approved recovery migration is installed." }, 500);
   }
 
   const profileIds = [...new Set((requestsResult.data ?? []).map((row: any) => row.employee_profile_id).filter(Boolean))] as string[];
-  const employeeRows = employeesResult.data ?? [];
   const { data: profiles, error: profilesError } = profileIds.length
     ? await adminClient.from("profiles").select("id, full_name").in("id", profileIds)
     : { data: [], error: null };
@@ -149,6 +166,10 @@ export async function POST(request: Request) {
   const action = String(body?.action ?? "").trim().toLowerCase();
 
   if (action === "request") {
+    if (!REQUESTER_ROLES.has(reviewer.role)) {
+      return json({ success: false, message: "Only Admin or COO staff may submit authenticator recovery requests from the Admin dashboard." }, 403);
+    }
+
     const employeeId = typeof body?.employeeId === "string" ? body.employeeId : "";
     const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
 
@@ -225,10 +246,14 @@ export async function POST(request: Request) {
       return json({ success: false, message: "The request was saved but its security audit event could not be recorded. Contact MKH Support before approving it." }, 503);
     }
 
-    return json({ success: true, requestId: recovery.id, message: "Recovery request submitted. A different authorised HR/Admin/COO reviewer must approve it." });
+    return json({ success: true, requestId: recovery.id, message: "Recovery request submitted. A different authorised HR approver must approve it." });
   }
 
   if (action === "reject" || action === "approve") {
+    if (!APPROVER_ROLES.has(reviewer.role)) {
+      return json({ success: false, message: "Only the authorised Head of HR / Office of HR may approve or reject authenticator recovery requests." }, 403);
+    }
+
     const requestId = typeof body?.requestId === "string" ? body.requestId : "";
     if (!UUID_PATTERN.test(requestId)) {
       return json({ success: false, message: "A valid recovery request is required." }, 400);
