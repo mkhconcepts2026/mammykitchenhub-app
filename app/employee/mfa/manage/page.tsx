@@ -85,7 +85,7 @@ export default function EmployeeMfaManagePage() {
       try {
         const { data: { user }, error: userError } = await supabase.auth.getUser();
         if (userError || !user) {
-          router.replace("/portal/login?next=%2Femployee%2Fmfa%2Fmanage");
+          router.replace("/employee/mfa/manage-access");
           return;
         }
 

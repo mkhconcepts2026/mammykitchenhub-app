@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -54,6 +54,12 @@ export default function EmployeeLoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [managementMode, setManagementMode] = useState(false);
+
+  useEffect(() => {
+    const requestedDestination = new URLSearchParams(window.location.search).get("next");
+    setManagementMode(requestedDestination === "/employee/mfa/manage");
+  }, []);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -159,16 +165,25 @@ export default function EmployeeLoginPage() {
         <div className="mb-7 inline-flex rounded-full border border-orange-400/30 bg-orange-400/10 px-3 py-1 text-xs font-semibold text-orange-200">
           MKH STAFF & EMPLOYEE ACCESS
         </div>
-        <h1 className="text-3xl font-bold">Employee secure login</h1>
+        <h1 className="text-3xl font-bold">{managementMode ? "Sign in to manage your authenticators" : "Employee secure login"}</h1>
         <p className="mt-3 text-sm leading-6 text-slate-300">
-          This portal is only for authorised MKH staff and employees. Sign in with your
-          existing MKH staff account, then verify using your authenticator app before
-          entering your assigned workspace.
+          {managementMode
+            ? "This is the secure sign-in step for authenticator management. Sign in with your existing MKH staff account and verify with a currently registered authenticator. You will then go directly to your device-management screen."
+            : "This portal is only for authorised MKH staff and employees. Sign in with your existing MKH staff account, then verify using your authenticator app before entering your assigned workspace."}
         </p>
         <div className="mt-6 rounded-2xl border border-orange-400/25 bg-orange-400/10 p-4 text-sm leading-6 text-orange-100">
-          <strong>Two-step security is required.</strong> You will use a six-digit code
-          from Google Authenticator, Microsoft Authenticator or another compatible
-          authenticator app.
+          {managementMode ? (
+            <>
+              <strong>Authenticator management selected.</strong> This is not your dashboard sign-in destination.
+              After your password and six-digit authenticator check, MKH will open the separate device-management screen.
+            </>
+          ) : (
+            <>
+              <strong>Two-step security is required.</strong> You will use a six-digit code
+              from Google Authenticator, Microsoft Authenticator or another compatible
+              authenticator app.
+            </>
+          )}
         </div>
 
         <form onSubmit={handleLogin} className="mt-8 space-y-5">
@@ -210,18 +225,25 @@ export default function EmployeeLoginPage() {
             disabled={loading || !email.trim() || !password}
             className="w-full rounded-xl bg-orange-500 px-5 py-4 font-bold text-white transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Verifying employee account…" : "Sign in securely"}
+            {loading ? "Verifying employee account…" : managementMode ? "Sign in and manage devices" : "Sign in securely"}
           </button>
         </form>
 
         <p className="mt-6 text-xs leading-5 text-slate-400">
-          Access is granted only to active staff accounts with an assigned MKH employee
-          role and a verified authenticator. If you need help, contact MKH Human Resources.
+          {managementMode
+            ? "Your authenticator settings will open only after MKH confirms your employee identity and AAL2 session. Keep at least one verified device available."
+            : "Access is granted only to active staff accounts with an assigned MKH employee role and a verified authenticator. If you need help, contact MKH Human Resources."}
         </p>
         <div className="mt-6 flex flex-wrap gap-4 text-sm font-semibold">
-          <a href="/employee/mfa/manage" className="text-orange-300 hover:text-orange-200">
-            Manage authenticator devices
-          </a>
+          {managementMode ? (
+            <a href="/portal/login" className="text-orange-300 hover:text-orange-200">
+              Return to normal dashboard sign-in
+            </a>
+          ) : (
+            <a href="/employee/mfa/manage-access" className="text-orange-300 hover:text-orange-200">
+              Manage authenticator devices
+            </a>
+          )}
           <a href="/login" className="text-slate-300 hover:text-white">
             Customer, vendor and rider login
           </a>
