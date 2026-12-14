@@ -112,6 +112,27 @@ For each staff role, verify:
 - Rider GPS updates continue from the rider app.
 - The employee gate does not change customer, vendor or rider public login, Google OAuth, onboarding, NIN sandbox or payout processing.
 
+## Automated regression and preview evidence — 14 December 2026
+
+The first automated run (`49310204079`) exposed a Node 24 test-harness issue: the test module imported the Next.js `next/server` response wrapper directly. This was corrected by moving the assurance decision into the framework-independent `evaluateStaffAal2` function in `lib/security/aal2.ts`; the Next.js server helper maps the decisions to HTTP responses.
+
+The corrected run completed successfully:
+
+- GitHub Actions run: https://github.com/mkhconcepts2026/mammykitchenhub-app/actions/runs/49310825390
+- Preview commit tested: `4ae8dba740d96787d6b7e1d1ff53d8dbc7108100`
+- Command: `npm run test:employee-security`
+- Result: **13 tests passed, 0 failed**.
+- Coverage includes TOTP helpers, employee provisioning validation, audited recovery transitions, current/next AAL2 evaluation, fail-closed assurance behaviour, HTTP mapping checks, and static coverage of all 27 identified staff/service-role API routes.
+
+The matching Vercel Preview deployment for this commit is READY:
+https://mammykitchenhub-ahixzwzii-mkh-team-s-projects.vercel.app
+
+An unauthenticated request to `/api/admin/operational-assignments` returned HTTP 401 (`AUTH_REQUIRED`) with `Cache-Control: no-store, private`. The staff portal and MFA setup page returned HTTP 200 in the preview. These are unauthenticated boundary/page availability checks only; they do **not** prove successful staff sign-in, actual AAL1 denial or AAL2 access with a real employee session.
+
+During `npm ci`, npm reported **19 dependency vulnerabilities** (1 low, 8 moderate, 8 high, 2 critical). Installation and the regression suite still completed, but dependency triage is a separate security work item. Do not run `npm audit fix --force` as part of F-01 without a reviewed dependency remediation plan.
+
+Manual QA still required with designated employee test accounts: first-time TOTP enrolment, six-digit challenge, AAL1 denial, AAL2 access, backup-factor replacement, two-person recovery, and HR/Admin/COO/TRM/ZM/VHA permission and geographic scope checks. No staff credentials or TOTP codes should be committed or shared in chat.
+
 ## Release rule
 
 Keep PR #24 targeting `main` in draft. Do not merge it or deploy to Production until Gates B–F, the code-level regression suite and the preview deployment have been reviewed and passed, and an explicit production rollout is approved. The database migration is already applied to MKH-production under version `20261213184609`; do not reapply it. No payout tests are authorised by this runbook.
