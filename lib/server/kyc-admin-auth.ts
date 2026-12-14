@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { requireStaffAal2 } from "@/lib/server/requireStaffAal2";
 
 /** Server-side authorization shared by the Admin KYC endpoints. */
 export async function authorizeKycAdmin() {
@@ -17,6 +18,9 @@ export async function authorizeKycAdmin() {
       ),
     } as const;
   }
+
+  const aal2Response = await requireStaffAal2(supabase);
+  if (aal2Response) return { response: aal2Response } as const;
 
   const { data: effectiveRole, error: roleError } = await (supabase as any).rpc(
     "current_effective_app_role",

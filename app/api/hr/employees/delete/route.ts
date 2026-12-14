@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { requireStaffAal2 } from "@/lib/server/requireStaffAal2";
 
 export async function POST(request: Request) {
   try {
@@ -19,6 +20,9 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    const aal2Response = await requireStaffAal2(supabase);
+    if (aal2Response) return aal2Response;
 
     // 2. Authorize through the effective role assignment.
     const { data: callerRole, error: callerRoleError } =

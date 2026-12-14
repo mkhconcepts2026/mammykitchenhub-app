@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { prepareEmployee } from "@/lib/employees/provisioning";
+import { requireStaffAal2 } from "@/lib/server/requireStaffAal2";
 
 export async function POST(request: Request) {
   let authUserId: string | null = null;
@@ -29,6 +30,9 @@ export async function POST(request: Request) {
         }
       );
     }
+
+    const aal2Response = await requireStaffAal2(supabase);
+    if (aal2Response) return aal2Response;
 
     // ---------------------------------------
     

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { guardNonProductionProductionDatabaseWrite, vendorPayoutJson } from "@/lib/vendor-payouts/server";
+import { requireStaffAal2 } from "@/lib/server/requireStaffAal2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,9 @@ export async function POST(request: NextRequest) {
   if (authError || !user) {
     return vendorPayoutJson({ success: false, message: "Your session has expired. Please sign in again." }, 401);
   }
+
+  const aal2Response = await requireStaffAal2(supabase);
+  if (aal2Response) return aal2Response;
 
   const [{ data: profile, error: profileError }, { data: effectiveRole, error: roleError }] = await Promise.all([
     adminClient.from("profiles").select("id,status,role").eq("id", user.id).maybeSingle(),

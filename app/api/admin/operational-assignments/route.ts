@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { requireStaffAal2 } from "@/lib/server/requireStaffAal2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,6 +47,9 @@ async function getAdminContext() {
   if (authError || !auth.user) {
     return { response: NextResponse.json({ error: "Authentication required." }, { status: 401 }) } as const;
   }
+
+  const aal2Response = await requireStaffAal2(sessionClient);
+  if (aal2Response) return { response: aal2Response } as const;
 
   const { data: effectiveRole, error: roleError } = await sessionClient.rpc("current_effective_app_role");
   if (roleError || !["ADMIN", "COO"].includes(String(effectiveRole ?? "").toUpperCase())) {

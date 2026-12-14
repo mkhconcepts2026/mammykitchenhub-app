@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
+import { requireStaffAal2 } from "@/lib/server/requireStaffAal2";
 
 const json = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "no-store, private" } });
@@ -18,6 +19,9 @@ export async function getMarketingAccess(): Promise<
   if (authError || !user) {
     return { response: json({ success: false, message: "Please sign in to access Marketing & Growth." }, 401) };
   }
+
+  const aal2Response = await requireStaffAal2(supabase);
+  if (aal2Response) return { response: aal2Response };
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
