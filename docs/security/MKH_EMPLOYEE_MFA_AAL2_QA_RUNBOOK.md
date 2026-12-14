@@ -218,3 +218,61 @@ Verification for this exact commit:
 - GitHub Actions employee-security regression run #5: https://github.com/mkhconcepts2026/mammykitchenhub-app/actions/runs/49393654314 — **success**.
 - User-facing browser retest remains necessary to confirm the introductory screen now renders and the separate sign-in path returns to device management. Build readiness and CI pass do not themselves constitute a browser visual confirmation.
 
+## Gate D implementation update - Admin/COO request, HR approval - 14 December 2026
+
+The recovery responsibility model is now explicitly separated per the MKH business instruction:
+
+- **Requester:** an active Admin/COO account, initiating an emergency recovery request from the existing Admin dashboard.
+- **Approver:** an active HR system-role account (the Head of HR / Office of HR), reviewing and approving or rejecting from the existing HR dashboard.
+- **Target:** the active employee who has lost every registered authenticator.
+- The requester cannot approve their own request. The target employee cannot approve their own recovery.
+
+Preview implementation commit: `af9a4cd16a2cddcfa0e4f52b18a2cc97e48d92b3` on `mkh/preview`.
+
+Implementation in this Preview commit:
+
+- Added an Employee MFA Recovery Request entry in the existing Admin/COO dashboard sidebar.
+- Added Authenticator Recovery Approvals to the existing HR dashboard Quick Actions.
+- The shared recovery route renders a requester view to Admin/COO and an HR approval queue to HR.
+- The API enforces `REQUESTER_ROLES = ADMIN, COO` for request creation.
+- The API enforces `APPROVER_ROLES = HR` for approval and rejection. Client-side button visibility is not the security boundary.
+- Admin/COO requesters can see only their own submitted requests and the employee selector. HR receives the recovery review queue and no target employee selector.
+- No dashboard was recreated. The existing Admin and HR dashboards were extended with entry points only.
+- No database migration or production deployment was performed.
+
+Verification:
+
+- Vercel Preview deployment `dpl_AYGFFkwUiekMXTE3HiPmURcjAjYt`: **READY**.
+- GitHub Actions employee-security regression run #6: https://github.com/mkhconcepts2026/mammykitchenhub-app/actions/runs/49413672545 — **success**.
+- The updated automated suite asserts API requester/approver role separation and both dashboard entry points.
+- This build/CI result does not constitute a successful live recovery transaction; Gate D remains open pending the three-account interactive test.
+
+### Designated QA identities - preflight only
+
+Read-only checks on MKH-production (the controlled QA database) identified the following suitable test roles:
+
+| Test role | QA identity | Preflight result |
+| --- | --- | --- |
+| Requester | `lizzy.briggs@mammykitchenhub.com` | Active profile role ADMIN; employee role Chief Operating Officer / COO; one verified TOTP factor |
+| Approver | `jj.nkwo@mkh.com` | Active HR profile; one verified TOTP factor; this QA profile is not linked to an `employees` roster row |
+| Target | `territory.test@mammykitchenhub.com` | Active Territory Test employee/profile; zero verified TOTP factors |
+
+No password, OTP, factor secret or recovery code was accessed or recorded.
+
+Before the destructive approval test, the target QA identity must privately sign in and enrol a disposable TOTP factor so the test can demonstrate deletion of exactly that QA factor, session invalidation, and forced re-enrolment. Do not use an ordinary working employee with an existing authenticator as the target. Do not submit the recovery request or approve it until the temporary test factor is verified.
+
+### Gate D live test order
+
+1. The Territory Test account holder privately signs into the Preview employee portal and registers a temporary TOTP factor. Confirm exactly one verified TOTP factor exists for the target.
+2. The Admin/COO requester signs into the existing Admin dashboard at AAL2 and submits a request with a clear QA reason.
+3. Verify the requester sees only their own submission and cannot approve it (the API must reject a direct approval attempt by Admin/COO).
+4. The HR QA approver signs into the existing HR dashboard at AAL2 and sees the request in the Office of HR queue, with no request-submission form.
+5. First exercise **Reject** and confirm the target's temporary TOTP factor remains. Then submit a fresh request for the same target.
+6. HR approves the second request. Confirm one temporary TOTP factor was deleted and the target's active session is invalidated.
+7. Sign in as the target and confirm a new authenticator enrolment is required before its Territory dashboard can open.
+8. Verify request, requester, HR approver, reason, timestamps, factor count and audit events.
+
+Until the above is completed, label Gate D **implemented in Preview / live QA pending**. No actual recovery request has yet been created and **no employee TOTP factors have been deleted**.
+
+The database currently stores the HR approver authority as the existing `HR` system role; it does not define a separate `HEAD_OF_HR` role or title. The Preview API therefore restricts approval to the HR system role (the Office of HR) rather than inventing a new role. A future named Head-of-HR-only policy would require a separately approved role/assignment rule.
+
