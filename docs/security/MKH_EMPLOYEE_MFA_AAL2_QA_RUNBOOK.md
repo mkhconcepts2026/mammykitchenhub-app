@@ -131,7 +131,20 @@ An unauthenticated request to `/api/admin/operational-assignments` returned HTTP
 
 During `npm ci`, npm reported **19 dependency vulnerabilities** (1 low, 8 moderate, 8 high, 2 critical). Installation and the regression suite still completed, but dependency triage is a separate security work item. Do not run `npm audit fix --force` as part of F-01 without a reviewed dependency remediation plan.
 
-Manual QA still required with designated employee test accounts: first-time TOTP enrolment, six-digit challenge, AAL1 denial, AAL2 access, backup-factor replacement, two-person recovery, and HR/Admin/COO/TRM/ZM/VHA permission and geographic scope checks. No staff credentials or TOTP codes should be committed or shared in chat.
+### Designated HR QA account preflight - 14 December 2026
+
+The designated HR QA account supplied for this phase is `jj.nkwo@mkh.com`. A read-only check of the active MKH-production database confirmed:
+
+- Profile role: `HR`.
+- Profile status: `active`.
+- Matching Supabase Auth user exists and is not deleted.
+- One verified TOTP authenticator factor is registered.
+
+This confirms the account and verified-factor preconditions for the live smoke test. It does **not** test a password sign-in, a live TOTP challenge, the session's current AAL1/AAL2, or the HR account's end-to-end dashboard permissions. Those must still be tested by the account holder in the preview environment.
+
+Never record or share the account password, current authenticator code, factor secret, QR provisioning URI or recovery codes in this runbook, PDF or chat.
+
+
 
 ## Release rule
 
