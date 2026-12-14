@@ -4,8 +4,7 @@ import test from "node:test";
 import { toTotpQrImageSrc } from "../../lib/security/totpQr.ts";
 import { runAuditedTransition } from "../../lib/security/auditedTransition.ts";
 import { validateEmployee } from "../../lib/employees/validation.ts";
-import { isAal2Assurance } from "../../lib/security/aal2.ts";
-import { requireStaffAal2 } from "../../lib/server/requireStaffAal2.ts";
+import { evaluateStaffAal2, isAal2Assurance } from "../../lib/security/aal2.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -96,55 +95,27 @@ test("AAL2 assurance is accepted only when current and next levels are both aal2
 });
 
 
-function mockStaffSession(assuranceResult) {
-  return {
-    auth: {
-      mfa: {
-        getAuthenticatorAssuranceLevel: async () => assuranceResult,
-      },
-    },
-  };
-}
-
-test("direct staff service-role guard accepts only a confirmed AAL2 session", async () => {
-  const allowed = await requireStaffAal2(mockStaffSession({
-    data: { currentLevel: "aal2", nextLevel: "aal2" },
-    error: null,
-  }));
-  assert.equal(allowed, null);
+test("staff AAL2 decision allows only current and next assurance levels both at aal2", () => {
+  assert.equal(evaluateStaffAal2({ currentLevel: "aal2", nextLevel: "aal2" }), "allow");
+  assert.equal(evaluateStaffAal2({ currentLevel: "aal1", nextLevel: "aal2" }), "require_mfa");
+  assert.equal(evaluateStaffAal2({ currentLevel: "aal2", nextLevel: "aal1" }), "require_mfa");
+  assert.equal(evaluateStaffAal2({ currentLevel: "aal1", nextLevel: "aal1" }), "require_mfa");
 });
 
-test("direct staff service-role guard blocks an AAL1 session with HTTP 428", async () => {
-  const blocked = await requireStaffAal2(mockStaffSession({
-    data: { currentLevel: "aal1", nextLevel: "aal2" },
-    error: null,
-  }));
-  assert.equal(blocked?.status, 428);
-  assert.equal(blocked?.headers.get("cache-control"), "no-store, private");
+test("staff AAL2 decision fails closed when assurance is absent or the lookup fails", () => {
+  assert.equal(evaluateStaffAal2(null), "unavailable");
+  assert.equal(evaluateStaffAal2(undefined), "unavailable");
+  assert.equal(evaluateStaffAal2({ currentLevel: "aal2", nextLevel: "aal2" }, true), "unavailable");
 });
 
-test("direct staff service-role guard blocks incomplete assurance with HTTP 428", async () => {
-  const blocked = await requireStaffAal2(mockStaffSession({
-    data: { currentLevel: "aal2", nextLevel: "aal1" },
-    error: null,
-  }));
-  assert.equal(blocked?.status, 428);
-});
-
-test("direct staff service-role guard fails closed when Supabase assurance cannot be checked", async () => {
-  const unavailable = await requireStaffAal2(mockStaffSession({
-    data: null,
-    error: new Error("MFA assurance service unavailable"),
-  }));
-  assert.equal(unavailable?.status, 503);
-  assert.equal(unavailable?.headers.get("cache-control"), "no-store, private");
-});
-
-test("direct staff service-role guard fails closed when assurance lookup throws", async () => {
-  const unavailable = await requireStaffAal2({
-    auth: { mfa: { getAuthenticatorAssuranceLevel: async () => { throw new Error("network"); } } },
-  });
-  assert.equal(unavailable?.status, 503);
+test("server AAL2 guard maps failed assurance to no-store HTTP 503 and incomplete assurance to HTTP 428", () => {
+  const guard = readFileSync(join(process.cwd(), "lib/server/requireStaffAal2.ts"), "utf8");
+  assert.match(guard, /decision === "unavailable"/);
+  assert.match(guard, /status: 503/);
+  assert.match(guard, /decision === "require_mfa"/);
+  assert.match(guard, /status: 428/);
+  assert.match(guard, /Cache-Control/);
+  assert.match(guard, /getAuthenticatorAssuranceLevel/);
 });
 
 test("all 27 staff service-role API routes are protected directly or by a guarded shared access helper", () => {

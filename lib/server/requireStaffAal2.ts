@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { evaluateStaffAal2 } from "@/lib/security/aal2";
 
 type StaffAal2Client = {
   auth: {
@@ -48,7 +49,9 @@ export async function requireStaffAal2(
     );
   }
 
-  if (assuranceError || !assurance) {
+  const decision = evaluateStaffAal2(assurance, Boolean(assuranceError));
+
+  if (decision === "unavailable") {
     return NextResponse.json(
       {
         success: false,
@@ -59,7 +62,7 @@ export async function requireStaffAal2(
     );
   }
 
-  if (assurance.currentLevel !== "aal2" || assurance.nextLevel !== "aal2") {
+  if (decision === "require_mfa") {
     return NextResponse.json(
       {
         success: false,
