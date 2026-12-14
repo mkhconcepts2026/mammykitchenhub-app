@@ -149,3 +149,30 @@ Never record or share the account password, current authenticator code, factor s
 ## Release rule
 
 Keep PR #24 targeting `main` in draft. Do not merge it or deploy to Production until Gates B–F, the code-level regression suite and the preview deployment have been reviewed and passed, and an explicit production rollout is approved. The database migration is already applied to MKH-production under version `20261213184609`; do not reapply it. No payout tests are authorised by this runbook.
+
+## Live HR employee security smoke test - 14 December 2026
+
+The designated HR account holder completed the preview sign-in and the local smoke test on 14 December 2026.
+
+- Preview staff login: successful; the HR account holder completed the TOTP challenge in the browser.
+- Local test workspace: `C:\\MKH\\mkh-security-qa-20261214`.
+- Git branch: `mkh/staff-totp-aal2-20261211`; clean working tree after clone and dependency installation.
+- Command: `node .\\scripts\\security\\employee-mfa-aal2-smoke.mjs`.
+- Effective role observed by the script: `HR`.
+- Result: **15 tests passed, 0 failed; process exit code 0**.
+
+Detailed successful checks:
+
+1. Password sign-in began at `aal1`.
+2. The HR approval RPC was denied at AAL1.
+3. The internal AAL2 assertion helper was not callable directly by the authenticated user.
+4. Employee register, employee role catalogue, department catalogue and staff GPS returned no protected rows at AAL1.
+5. Employee approval, audit and assignment tables denied direct reads.
+6. A fresh TOTP challenge upgraded the session; both current and next assurance levels were `aal2`.
+7. HR could read employee register, role catalogue and department catalogue at AAL2 (the smoke test returned five rows for each).
+8. The HR approval RPC succeeded at AAL2.
+
+No password, TOTP code, authenticator secret, QR provisioning URI or recovery code was recorded in the test output or this runbook.
+
+This completes the live HR AAL1/AAL2 smoke-test checkpoint. It does **not** complete backup-factor/replacement testing, two-person recovery, TRM/ZM/VHA assignment-scoped rider-location tests, non-HR staff-role testing, customer/vendor/rider workflow regression, dependency remediation or independent security review. Keep PR #24 in draft and do not promote to `main` or Production until the remaining release gates are passed and explicitly approved.
+
