@@ -188,4 +188,22 @@ test("employee MFA recovery is separated: Admin/COO request from Admin dashboard
   assert.match(recoveryPage, /APPROVER_ROLES\.has\(role\)/);
   assert.match(adminDashboard, /router\.push\("\/employee\/mfa\/recovery"\)/);
   assert.match(hrDashboard, /Authenticator Recovery Approvals/);
+
+  // Bind the API's authorization decision to the exact auth user ID, and fail
+  // closed if the JWT RPC and server-side employee record disagree.
+  assert.match(api, /resolveEffectiveRoleForActor\(user\.id\)/);
+  assert.match(api, /rpcRole !== actorRole\.role/);
+  assert.match(api, /from\("employee_access_assignments"\)/);
+  assert.match(api, /if \(!REQUESTER_ROLES\.has\(reviewer\.role\)\)/);
+  const postHandler = api.indexOf("export async function POST");
+  const requesterGuard = api.indexOf("if (!REQUESTER_ROLES.has(reviewer.role))", postHandler);
+  const recoveryInsert = api.indexOf('.from("employee_mfa_recovery_requests")\n      .insert(', requesterGuard);
+  assert.ok(requesterGuard > postHandler && recoveryInsert > requesterGuard,
+    "the Admin/COO-only requester guard must run before the service-role insert");
+
+  // HR receives display details only for employees referenced by its visible
+  // recovery requests, not the Admin/COO employee selector.
+  assert.match(api, /requestEmployeeRows/);
+  assert.match(api, /\.in\("profile_id", profileIds\)/);
+  assert.match(api, /\[\.\.\.employeeRows, \.\.\.\(requestEmployeeRows \?\? \[\]\)\]/);
 });

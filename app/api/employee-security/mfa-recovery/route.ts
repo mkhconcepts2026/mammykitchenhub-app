@@ -24,6 +24,66 @@ function safeErrorCode(value: unknown) {
   return normalized || "recovery_operation_failed";
 }
 
+async function resolveEffectiveRoleForActor(actorId: string) {
+  // Resolve the role against the exact authenticated user ID. This is an
+  // independent server-side check so a stale/mismatched browser role or
+  // session cannot turn an HR identity into an Admin/COO requester.
+  const { data: profile, error: profileError } = await adminClient
+    .from("profiles")
+    .select("role, status")
+    .eq("id", actorId)
+    .maybeSingle();
+
+  if (profileError) return { role: "NONE", errorCode: "profile_lookup_failed" };
+  if (!profile || String(profile.status ?? "").trim().toLowerCase() !== "active") {
+    return { role: "NONE", errorCode: null };
+  }
+
+  const { data: assignments, error: assignmentsError } = await adminClient
+    .from("employee_access_assignments")
+    .select("role_id, is_active, effective_from, effective_until, created_at")
+    .eq("profile_id", actorId)
+    .order("effective_from", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (assignmentsError) return { role: "NONE", errorCode: "role_assignment_lookup_failed" };
+
+  if (assignments?.length) {
+    const now = Date.now();
+    const assignment = assignments.find((item: any) => {
+      const startsAt = Date.parse(String(item.effective_from ?? ""));
+      const endsAt = item.effective_until ? Date.parse(String(item.effective_until)) : Number.POSITIVE_INFINITY;
+      return item.is_active === true && Number.isFinite(startsAt) && startsAt <= now && endsAt > now;
+    });
+
+    // An account with assignment history but no current assignment must not
+    // fall back to its older profiles.role value.
+    if (!assignment) return { role: "NONE", errorCode: null };
+
+    const { data: assignedRole, error: assignedRoleError } = await adminClient
+      .from("employee_roles")
+      .select("system_role, status")
+      .eq("id", assignment.role_id)
+      .maybeSingle();
+
+    if (assignedRoleError) return { role: "NONE", errorCode: "role_record_lookup_failed" };
+    if (!assignedRole || String(assignedRole.status ?? "").trim().toLowerCase() !== "active") {
+      return { role: "NONE", errorCode: null };
+    }
+
+    return {
+      role: String(assignedRole.system_role ?? "NONE").trim().toUpperCase(),
+      errorCode: null,
+    };
+  }
+
+  // Compatibility fallback for active legacy accounts with no assignment history.
+  return {
+    role: String(profile.role ?? "NONE").trim().toUpperCase(),
+    errorCode: null,
+  };
+}
+
 async function getReviewer() {
   const supabase = await createClient();
   const { data: { user }, error: userError } = await supabase.auth.getUser();
@@ -35,17 +95,34 @@ async function getReviewer() {
   const [
     { data: assurance, error: assuranceError },
     { data: effectiveRole, error: roleError },
+    actorRole,
   ] = await Promise.all([
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
     supabase.rpc("current_effective_app_role"),
+    resolveEffectiveRoleForActor(user.id),
   ]);
 
   if (assuranceError || assurance?.currentLevel !== "aal2" || assurance?.nextLevel !== "aal2") {
     return { response: json({ success: false, message: "Verify your authenticator before using employee recovery." }, 403) } as const;
   }
 
-  const role = String(effectiveRole ?? "").trim().toUpperCase();
-  if (roleError || !RECOVERY_ACCESS_ROLES.has(role)) {
+  if (actorRole.errorCode || roleError) {
+    console.error("Employee MFA recovery actor-role verification failed:", actorRole.errorCode ?? "effective_role_rpc_failed");
+    return { response: json({ success: false, message: "Your employee access could not be securely verified. Sign out and sign in again." }, 503) } as const;
+  }
+
+  const rpcRole = String(effectiveRole ?? "NONE").trim().toUpperCase();
+  if (rpcRole !== actorRole.role) {
+    console.error("Employee MFA recovery actor-role mismatch:", {
+      actorId: user.id,
+      rpcRole,
+      profileBoundRole: actorRole.role,
+    });
+    return { response: json({ success: false, message: "Your sign-in role does not match your employee account. Sign out and sign in again." }, 503) } as const;
+  }
+
+  const role = actorRole.role;
+  if (!RECOVERY_ACCESS_ROLES.has(role)) {
     return { response: json({ success: false, message: "Only Admin/COO requesters and authorised HR approvers may access employee authenticator recovery." }, 403) } as const;
   }
 
@@ -112,6 +189,22 @@ export async function GET() {
   }
 
   const profileIds = [...new Set((requestsResult.data ?? []).map((row: any) => row.employee_profile_id).filter(Boolean))] as string[];
+
+  // HR must see the target employee's number/email in its review queue, but
+  // must not receive the Admin/COO employee-picker list. Fetch only employees
+  // referenced by requests already visible to this actor.
+  const { data: requestEmployeeRows, error: requestEmployeesError } = profileIds.length
+    ? await adminClient
+        .from("employees")
+        .select("id, profile_id, employee_number, first_name, last_name, email, status, employment_status")
+        .in("profile_id", profileIds)
+    : { data: [], error: null };
+
+  if (requestEmployeesError) {
+    console.error("Employee MFA recovery target display lookup failed:", requestEmployeesError.message);
+    return json({ success: false, message: "Employee recovery details could not be loaded." }, 500);
+  }
+
   const { data: profiles, error: profilesError } = profileIds.length
     ? await adminClient.from("profiles").select("id, full_name").in("id", profileIds)
     : { data: [], error: null };
@@ -121,7 +214,9 @@ export async function GET() {
     return json({ success: false, message: "Employee recovery names could not be loaded." }, 500);
   }
 
-  const employeeByProfileId = new Map(employeeRows.map((row: any) => [row.profile_id, row]));
+  const employeeByProfileId = new Map(
+    [...employeeRows, ...(requestEmployeeRows ?? [])].map((row: any) => [row.profile_id, row]),
+  );
   const profileById = new Map((profiles ?? []).map((profile: any) => [profile.id, profile]));
 
   const requests = (requestsResult.data ?? []).map((row: any) => {
