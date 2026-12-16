@@ -325,7 +325,11 @@ export default function EmployeeMfaRecoveryPage() {
                           Completed {formatDate(item.completed_at)} · TOTP factors removed: {item.deleted_factor_count}
                         </p>
                       ) : null}
-                      {APPROVER_ROLES.has(role) && isOwnRequest ? (
+                      {item.status === "quarantined" ? (
+                        <p className="mt-3 text-xs text-amber-300">
+                          System-quarantined during security cleanup. This is not an HR rejection or approval. No authenticator factors were removed.
+                        </p>
+                      ) : APPROVER_ROLES.has(role) && isOwnRequest ? (
                         <p className="mt-3 text-xs text-amber-300">You cannot approve a request you submitted or a recovery for your own account.</p>
                       ) : REQUESTER_ROLES.has(role) && item.requested_by === actorId ? (
                         <p className="mt-3 text-xs text-slate-400">Submitted by you. The request is awaiting independent Office of HR review.</p>

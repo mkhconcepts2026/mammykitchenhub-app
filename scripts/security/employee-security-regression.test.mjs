@@ -206,4 +206,7 @@ test("employee MFA recovery is separated: Admin/COO request from Admin dashboard
   assert.match(api, /requestEmployeeRows/);
   assert.match(api, /\.in\("profile_id", profileIds\)/);
   assert.match(api, /\[\.\.\.employeeRows, \.\.\.\(requestEmployeeRows \?\? \[\]\)\]/);
+  assert.match(recoveryPage, /item\.status === "quarantined"/);
+  assert.match(recoveryPage, /This is not an HR rejection or approval/);
+  assert.match(recoveryPage, /No authenticator factors were removed/);
 });
